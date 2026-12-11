@@ -91,7 +91,7 @@ class LocalAiModelManager(context: Context) {
 }
 
 internal object AiModelIntegrity {
-    private val contentRangePattern = Regex("^bytes (\\\\d+)-(\\\\d+)/(\\\\d+|\\\\*)$")
+    private val contentRangePattern = Regex("^bytes (\\d+)-(\\d+)/(\\d+|\\*)$")
 
     fun contentRangeStart(header: String?): Long? {
         val match = header?.let(contentRangePattern::matchEntire) ?: return null
