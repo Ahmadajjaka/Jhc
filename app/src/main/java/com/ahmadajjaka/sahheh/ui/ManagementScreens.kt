@@ -222,7 +222,7 @@ fun ToolsScreen(database: SahhehDatabase) {
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("النسخ الاحتياطي والاستعادة", color = Green)
-                Text("حفظ أو استعادة الطلاب والامتحانات ومفاتيح الإجابة ونتائج التصحيح عبر ملف JSON محلي.")
+                Text("حفظ أو استعادة الطلاب والامتحانات ومفاتيح الإجابة ونتائج التصحيح والقوالب المخصصة ضمن نسخة احتياطية مشفرة.")
                 Button(onClick = { showBackup = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("فتح النسخ الاحتياطي")
                 }
