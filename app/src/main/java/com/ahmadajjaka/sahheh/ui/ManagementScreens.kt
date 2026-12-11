@@ -247,6 +247,9 @@ fun ToolsScreen(database: SahhehDatabase) {
     var aiPrompt by remember { mutableStateOf("") }
     var aiAnswer by remember { mutableStateOf("") }
     var aiBusy by remember { mutableStateOf(false) }
+    var aiDownloading by remember { mutableStateOf(false) }
+    var aiDownloadedBytes by remember { mutableStateOf(0L) }
+    var aiTotalBytes by remember { mutableStateOf(-1L) }
     var aiStatus by remember { mutableStateOf("مساعد محلي اختياري؛ يحتاج تنزيل النموذج أول مرة.") }
     var aiInitialized by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -390,18 +393,27 @@ fun ToolsScreen(database: SahhehDatabase) {
                         enabled = !aiBusy,
                         onClick = {
                             aiBusy = true
-                            aiStatus = "جارٍ تنزيل النموذج (قد يستغرق وقتاً ويحتاج مساحة تخزين كافية)..."
+                            aiDownloading = true
+                            aiDownloadedBytes = 0L
+                            aiTotalBytes = -1L
+                            aiStatus = "جارٍ تنزيل النموذج (حوالي 614 MB). يمكنك مغادرة الشاشة؛ لا تغلق التطبيق أثناء التنزيل."
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
-                                    runCatching { aiModelManager.install() }
+                                    runCatching {
+                                        aiModelManager.install { downloaded, total ->
+                                            aiDownloadedBytes = downloaded
+                                            aiTotalBytes = total
+                                        }
+                                    }
                                 }
                                 aiBusy = false
+                                aiDownloading = false
                                 result.fold(
                                     onSuccess = {
                                         aiModelInstalled = true
                                         aiStatus = "تم تنزيل النموذج والتحقق من SHA-256 بنجاح."
                                     },
-                                    onFailure = { aiStatus = "فشل تنزيل النموذج: ${it.message}" }
+                                    onFailure = { aiStatus = "فشل تنزيل النموذج: ${it.message}. يمكن إعادة المحاولة وسيُستأنف التنزيل إذا دعم الخادم ذلك." }
                                 )
                             }
                         },
@@ -454,7 +466,22 @@ fun ToolsScreen(database: SahhehDatabase) {
                     }
                 }
                 Text(aiStatus, color = Color.Gray)
-                if (aiBusy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (aiBusy) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (aiDownloading) {
+                        val downloadedMb = aiDownloadedBytes / (1024f * 1024f)
+                        val totalMb = aiTotalBytes / (1024f * 1024f)
+                        val progressText = if (aiTotalBytes > 0L) {
+                            val percent = (aiDownloadedBytes * 100L / aiTotalBytes).coerceIn(0L, 100L)
+                            "تم تنزيل %.1f من %.1f MB (%d%%)".format(downloadedMb, totalMb, percent)
+                        } else {
+                            "تم تنزيل %.1f MB".format(downloadedMb)
+                        }
+                        Text(progressText, color = Green)
+                    } else {
+                        Text("قد يستغرق التوليد وقتاً بحسب سرعة معالج الهاتف والذاكرة المتاحة.", color = Color.Gray)
+                    }
+                }
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
