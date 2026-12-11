@@ -206,6 +206,13 @@ fun ReportsScreen(database: SahhehDatabase) {
     val context = LocalContext.current
     var refresh by remember { mutableStateOf(0) }
     val report = remember(refresh) { database.reportSummary() }
+    val exams = remember(refresh) { database.exams() }
+    var selectedExamId by remember { mutableStateOf<Long?>(null) }
+    var examMenuExpanded by remember { mutableStateOf(false) }
+    val selectedExam = exams.firstOrNull { it.id == selectedExamId }
+    val examRows = remember(selectedExamId, refresh) {
+        selectedExamId?.let(database::examReportRows).orEmpty()
+    }
     var exportMessage by remember { mutableStateOf("") }
     val csvExporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
@@ -215,22 +222,29 @@ fun ReportsScreen(database: SahhehDatabase) {
                 context.contentResolver.openOutputStream(uri)?.use {
                     it.write(database.exportResultsCsv().toByteArray(Charsets.UTF_8))
                 } ?: error("تعذّر فتح ملف التصدير")
-            }.onSuccess { exportMessage = "تم تصدير سجل العلامات بصيغة CSV." }
+            }.onSuccess { exportMessage = "تم تصدير سجل العلامات الكامل بصيغة CSV." }
                 .onFailure { exportMessage = "فشل التصدير: ${it.message}" }
         }
     }
-    Column(
-        Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    val examCsvExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val examId = selectedExamId
+        if (uri != null && examId != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(database.examReportCsv(examId).toByteArray(Charsets.UTF_8))
+                } ?: error("تعذّر فتح ملف التصدير")
+            }.onSuccess { exportMessage = "تم تصدير نتائج الامتحان المحدد." }
+                .onFailure { exportMessage = "فشل التصدير: ${it.message}" }
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Text("التقارير والإحصاءات", color = Green)
             Button(onClick = { refresh++ }) { Text("تحديث") }
         }
-        Text("الأرقام التالية محسوبة من السجلات المحفوظة على هذا الجهاز.")
-        Button(onClick = { csvExporter.launch("sahheh-grades-${System.currentTimeMillis()}.csv") },
-            modifier = Modifier.fillMaxWidth()) { Text("تصدير سجل العلامات CSV") }
-        if (exportMessage.isNotBlank()) Text(exportMessage, color = Green)
+        Text("الأرقام محسوبة من السجلات المحفوظة محلياً على هذا الجهاز.")
         val metrics = listOf(
             "عدد الطلاب" to report.studentsCount.toString(),
             "عدد الامتحانات" to report.examsCount.toString(),
@@ -239,24 +253,53 @@ fun ReportsScreen(database: SahhehDatabase) {
             "أعلى علامة" to "${"%.1f".format(report.highestPercent)}%",
             "نتائج تحتاج مراجعة" to report.reviewCount.toString()
         )
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
             items(metrics) { metric ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(metric.first)
                         Text(metric.second, color = Green)
                     }
                 }
             }
-        }
-        if (report.gradedCount == 0) {
-            Text("لا توجد نتائج مصححة بعد. ستظهر الإحصاءات بعد تسجيل نتائج الامتحانات.", color = Color.Gray)
+            item {
+                Text("تقرير امتحان محدد", color = Green)
+                Box {
+                    Button(onClick = { examMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(selectedExam?.let { "${it.title} • ${it.subject}" } ?: "اختر امتحاناً لعرض نتائجه")
+                    }
+                    DropdownMenu(expanded = examMenuExpanded, onDismissRequest = { examMenuExpanded = false }) {
+                        exams.forEach { exam ->
+                            DropdownMenuItem(
+                                text = { Text("${exam.title} • ${exam.grade}") },
+                                onClick = { selectedExamId = exam.id; examMenuExpanded = false }
+                            )
+                        }
+                    }
+                }
+                if (selectedExam != null) {
+                    Text("عدد النتائج: ${examRows.size} • ${selectedExam.totalMarks} علامة كلية")
+                    Button(
+                        onClick = { examCsvExporter.launch("sahheh-exam-${selectedExam.id}-results.csv") },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = examRows.isNotEmpty()
+                    ) { Text("تصدير نتائج هذا الامتحان CSV") }
+                    examRows.forEach { row ->
+                        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(row.studentName, color = Green)
+                                Text("الصف ${row.studentGrade} • ${"%.1f".format(row.earnedMarks)} / ${"%.1f".format(row.possibleMarks)}")
+                                Text("النسبة: ${"%.1f".format(row.percent)}% • حالات المراجعة: ${row.reviewRequired}")
+                            }
+                        }
+                    }
+                    if (examRows.isEmpty()) Text("لا توجد نتائج مسجلة لهذا الامتحان بعد.", color = Color.Gray)
+                }
+                Button(onClick = { csvExporter.launch("sahheh-all-grades-${System.currentTimeMillis()}.csv") },
+                    modifier = Modifier.fillMaxWidth()) { Text("تصدير سجل العلامات الكامل CSV") }
+                if (exportMessage.isNotBlank()) Text(exportMessage, color = Green)
+                if (report.gradedCount == 0) Text("لا توجد نتائج مصححة بعد. ستظهر الإحصاءات بعد تسجيل النتائج.", color = Color.Gray)
+            }
         }
     }
 }
