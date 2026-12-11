@@ -1,0 +1,84 @@
+package com.ahmadajjaka.sahheh.ai
+
+import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+object SahhehAiModel {
+    const val FILE_NAME = "Qwen3-0.6B.litertlm"
+    const val DOWNLOAD_URL = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
+    const val SHA256 = "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108"
+    const val APPROXIMATE_SIZE_MB = 614
+    const val LICENSE = "Apache-2.0"
+}
+
+/** Resumable Qwen3 model installer with a pinned upstream SHA-256 digest. */
+class LocalAiModelManager(context: Context) {
+    private val directory = File(context.filesDir, "local-ai")
+    val modelFile: File get() = File(directory, SahhehAiModel.FILE_NAME)
+    private val partialFile get() = File(directory, SahhehAiModel.FILE_NAME + ".part")
+
+    fun isInstalled(): Boolean =
+        modelFile.isFile && modelFile.length() > 500L * 1024L * 1024L &&
+            sha256(modelFile) == SahhehAiModel.SHA256
+
+    fun install(onProgress: (Long, Long) -> Unit = { _, _ -> }) {
+        if (isInstalled()) return
+        check(directory.mkdirs() || directory.isDirectory) { "تعذر إنشاء مجلد النموذج المحلي" }
+        val connection = (URL(SahhehAiModel.DOWNLOAD_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 30_000
+            readTimeout = 120_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "SAHHEH-Android-Local-AI")
+            if (partialFile.exists() && partialFile.length() > 0) {
+                setRequestProperty("Range", "bytes=${partialFile.length()}-")
+            }
+        }
+        try {
+            val response = connection.responseCode
+            if (response !in 200..299) error("تعذر تنزيل نموذج الذكاء الاصطناعي (HTTP $response)")
+            val append = response == HttpURLConnection.HTTP_PARTIAL && partialFile.exists()
+            if (!append) partialFile.delete()
+            val alreadyDownloaded = if (append) partialFile.length() else 0L
+            val responseLength = connection.contentLengthLong.coerceAtLeast(0L)
+            val total = if (responseLength > 0) alreadyDownloaded + responseLength else -1L
+            connection.inputStream.use { input ->
+                FileOutputStream(partialFile, append).use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    var current = alreadyDownloaded
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        current += count
+                        onProgress(current, total)
+                    }
+                    output.fd.sync()
+                }
+            }
+            check(sha256(partialFile) == SahhehAiModel.SHA256) {
+                "فشل التحقق من SHA-256 للنموذج؛ تم رفض الملف."
+            }
+            if (modelFile.exists()) modelFile.delete()
+            check(partialFile.renameTo(modelFile)) { "تعذر تثبيت نموذج الذكاء الاصطناعي" }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(256 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
