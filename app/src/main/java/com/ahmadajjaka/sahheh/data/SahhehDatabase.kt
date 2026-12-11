@@ -50,7 +50,7 @@ data class ExamRecord(
  * no account, cloud service, or network permission is required.
  */
 class SahhehDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "sahheh_local.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "sahheh_local.db", null, 2) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
@@ -107,10 +107,24 @@ class SahhehDatabase(context: Context) :
         """.trimIndent())
         db.execSQL("CREATE INDEX idx_students_grade ON students(grade, section)")
         db.execSQL("CREATE INDEX idx_results_exam ON grading_results(exam_id)")
+        createPerformanceIndexes(db)
     }
 
+    /**
+     * Versioned, additive migrations. Existing teacher data is preserved;
+     * each migration only adds indexes and never drops or rewrites records.
+     */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Future schema changes must use explicit migrations; never silently erase user data.
+        if (oldVersion < 2) {
+            createPerformanceIndexes(db)
+        }
+    }
+
+    private fun createPerformanceIndexes(db: SQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_students_name ON students(full_name COLLATE NOCASE)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_exams_date ON exams(exam_date, created_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_results_student ON grading_results(student_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_results_created ON grading_results(created_at DESC)")
     }
 
     fun addStudent(fullName: String, grade: String, section: String = "",
