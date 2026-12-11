@@ -27,19 +27,23 @@ class LocalAiModelDownloadWorker(
         createNotificationChannel()
         setForeground(createForegroundInfo(0L, -1L))
         return try {
+            var lastProgressUpdate = 0L
             withContext(Dispatchers.IO) {
                 LocalAiModelManager(applicationContext).install(
                     onProgress = { downloaded, total ->
-                        setProgressAsync(
+                        if (downloaded - lastProgressUpdate >= 1024L * 1024L || (total > 0L && downloaded >= total)) {
+                            lastProgressUpdate = downloaded
+                            setProgressAsync(
                             Data.Builder()
                                 .putLong(KEY_DOWNLOADED, downloaded)
                                 .putLong(KEY_TOTAL, total)
                                 .build()
                         )
-                        notificationManager().notify(
-                            NOTIFICATION_ID,
-                            buildNotification(downloaded, total)
-                        )
+                            notificationManager().notify(
+                                NOTIFICATION_ID,
+                                buildNotification(downloaded, total)
+                            )
+                        }
                     },
                     shouldStop = { isStopped }
                 )
