@@ -24,6 +24,7 @@ jobs:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -61,6 +62,35 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # First-run bootstrap: create one permanent signing key, store it as
+      # encrypted repository secrets, then use it for this Release build.
+      - name: Create and securely store release signing key (first run)
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' && env.GH_TOKEN != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: |
+          set -euo pipefail
+          command -v gh >/dev/null
+          STORE_PASS="$(openssl rand -hex 32)"
+          KEY_PASS="$(openssl rand -hex 32)"
+          KEY_ALIAS="sahheh-release"
+          keytool -genkeypair -v \
+            -keystore app/release-keystore.jks \
+            -storepass "$STORE_PASS" \
+            -keypass "$KEY_PASS" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=SAHHEH Android Release, OU=Mobile, O=SAHHEH, C=SY"
+          base64 -w0 app/release-keystore.jks | gh secret set ANDROID_KEYSTORE_BASE64 --repo "$GITHUB_REPOSITORY"
+          printf '%s' "$STORE_PASS" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo "$GITHUB_REPOSITORY"
+          printf '%s' "$KEY_ALIAS" | gh secret set ANDROID_KEY_ALIAS --repo "$GITHUB_REPOSITORY"
+          printf '%s' "$KEY_PASS" | gh secret set ANDROID_KEY_PASSWORD --repo "$GITHUB_REPOSITORY"
+          export ANDROID_KEYSTORE_PASSWORD="$STORE_PASS"
+          export ANDROID_KEY_ALIAS="$KEY_ALIAS"
+          export ANDROID_KEY_PASSWORD="$KEY_PASS"
+          gradle --no-daemon assembleRelease
+          rm -f app/release-keystore.jks
+
       - name: Decode Android release keystore
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
@@ -84,7 +114,7 @@ jobs:
           rm -f app/release-keystore.jks
 
       - name: Upload signed Release APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' || env.GH_TOKEN != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: sahheh-release-apk
