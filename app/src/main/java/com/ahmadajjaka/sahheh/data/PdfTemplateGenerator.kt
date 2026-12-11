@@ -84,6 +84,7 @@ class PdfTemplateGenerator(private val context: Context) {
     private fun drawGeneral(canvas: Canvas, t: TemplateDefinition, pageNumber: Int, pageCount: Int) {
         drawHeader(canvas, t.title, t.description)
         drawStudentFields(canvas)
+        canvas.drawText("${t.stage}  •  ${t.grade}  •  ${t.subject}", 45f, 230f, basePaint(9f, muted, true))
         val p = basePaint(11f, ink, true)
         val body = basePaint(10f)
         when (t.id) {
