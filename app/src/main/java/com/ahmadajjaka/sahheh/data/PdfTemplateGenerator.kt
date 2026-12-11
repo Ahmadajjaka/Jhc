@@ -62,71 +62,82 @@ class PdfTemplateGenerator(private val context: Context) {
             typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
         }
 
+    /**
+     * Canvas.drawText does not shape Arabic joining forms. drawTextRun uses
+     * Android's text shaper while keeping the existing PDF baseline geometry.
+     */
+    private fun drawShapedText(canvas: Canvas, text: String, x: Float, y: Float, paint: Paint) {
+        val rtl = text.any { ch ->
+            ch in '\u0600'..'\u06FF' || ch in '\u0750'..'\u077F' || ch in '\u08A0'..'\u08FF'
+        }
+        canvas.drawTextRun(text, 0, text.length, 0, text.length, x, y, rtl, paint)
+    }
+
     private fun drawHeader(canvas: Canvas, title: String, subtitle: String) {
         val p = basePaint(18f, accent, true)
-        canvas.drawText("SAHHEH  |  صَحِّح", 42f, 42f, basePaint(12f, muted, true))
-        canvas.drawText(title, 42f, 82f, p)
-        canvas.drawText(subtitle, 42f, 105f, basePaint(9f, muted))
+        drawShapedText(canvas, "SAHHEH  |  صَحِّح", 42f, 42f, basePaint(12f, muted, true))
+        drawShapedText(canvas, title, 42f, 82f, p)
+        drawShapedText(canvas, subtitle, 42f, 105f, basePaint(9f, muted))
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; strokeWidth = 1.4f }
         canvas.drawLine(42f, 118f, 553f, 118f, line)
     }
 
     private fun drawStudentFields(canvas: Canvas, y: Float = 145f) {
         val p = basePaint(10f)
-        canvas.drawText("المدرسة: ........................................", 42f, y, p)
-        canvas.drawText("الصف: ....................", 360f, y, p)
-        canvas.drawText("الاسم: ........................................", 42f, y + 28f, p)
-        canvas.drawText("المادة: ....................", 360f, y + 28f, p)
-        canvas.drawText("التاريخ: ....................", 42f, y + 56f, p)
-        canvas.drawText("العلامة: ........ / ........", 360f, y + 56f, p)
+        drawShapedText(canvas, "المدرسة: ........................................", 42f, y, p)
+        drawShapedText(canvas, "الصف: ....................", 360f, y, p)
+        drawShapedText(canvas, "الاسم: ........................................", 42f, y + 28f, p)
+        drawShapedText(canvas, "المادة: ....................", 360f, y + 28f, p)
+        drawShapedText(canvas, "التاريخ: ....................", 42f, y + 56f, p)
+        drawShapedText(canvas, "العلامة: ........ / ........", 360f, y + 56f, p)
     }
 
     private fun drawGeneral(canvas: Canvas, t: TemplateDefinition, pageNumber: Int, pageCount: Int) {
         drawHeader(canvas, t.title, t.description)
         drawStudentFields(canvas)
-        canvas.drawText("${t.stage}  •  ${t.grade}  •  ${t.subject}", 45f, 230f, basePaint(9f, muted, true))
+        drawShapedText(canvas, "${t.stage}  •  ${t.grade}  •  ${t.subject}", 45f, 230f, basePaint(9f, muted, true))
         val p = basePaint(11f, ink, true)
         val body = basePaint(10f)
         when (t.id) {
             "GEN-RUBRIC-001" -> {
-                canvas.drawText("معيار التصحيح", 45f, 250f, p)
-                canvas.drawText("العلامة", 365f, 250f, p)
-                canvas.drawText("ملاحظات", 455f, 250f, p)
+                drawShapedText(canvas, "معيار التصحيح", 45f, 250f, p)
+                drawShapedText(canvas, "العلامة", 365f, 250f, p)
+                drawShapedText(canvas, "ملاحظات", 455f, 250f, p)
                 repeat(12) { i ->
                     val y = 270f + i * 38f
                     canvas.drawLine(42f, y, 553f, y, basePaint(1f, muted))
-                    canvas.drawText("${i + 1}. ................................................", 45f, y + 23f, body)
-                    canvas.drawText("........", 370f, y + 23f, body)
-                    canvas.drawText("................", 455f, y + 23f, body)
+                    drawShapedText(canvas, "${i + 1}. ................................................", 45f, y + 23f, body)
+                    drawShapedText(canvas, "........", 370f, y + 23f, body)
+                    drawShapedText(canvas, "................", 455f, y + 23f, body)
                 }
             }
             "GEN-GRADES-001" -> {
-                canvas.drawText("الرقم", 48f, 250f, p)
-                canvas.drawText("اسم الطالب", 105f, 250f, p)
-                canvas.drawText("العلامة", 410f, 250f, p)
+                drawShapedText(canvas, "الرقم", 48f, 250f, p)
+                drawShapedText(canvas, "اسم الطالب", 105f, 250f, p)
+                drawShapedText(canvas, "العلامة", 410f, 250f, p)
                 repeat(15) { i ->
                     val y = 270f + i * 32f
                     canvas.drawLine(42f, y, 553f, y, basePaint(1f, muted))
-                    canvas.drawText("${i + 1}", 55f, y + 21f, body)
-                    canvas.drawText("........................................", 105f, y + 21f, body)
-                    canvas.drawText("..............", 410f, y + 21f, body)
+                    drawShapedText(canvas, "${i + 1}", 55f, y + 21f, body)
+                    drawShapedText(canvas, "........................................", 105f, y + 21f, body)
+                    drawShapedText(canvas, "..............", 410f, y + 21f, body)
                 }
             }
             "GEN-FOLLOW-001" -> {
-                canvas.drawText("المجال", 45f, 250f, p)
-                canvas.drawText("مواطن القوة", 205f, 250f, p)
-                canvas.drawText("جوانب تحتاج دعماً", 385f, 250f, p)
+                drawShapedText(canvas, "المجال", 45f, 250f, p)
+                drawShapedText(canvas, "مواطن القوة", 205f, 250f, p)
+                drawShapedText(canvas, "جوانب تحتاج دعماً", 385f, 250f, p)
                 repeat(9) { i ->
                     val y = 280f + i * 48f
                     canvas.drawLine(42f, y, 553f, y, basePaint(1f, muted))
-                    canvas.drawText("........................", 45f, y + 28f, body)
-                    canvas.drawText("........................", 205f, y + 28f, body)
-                    canvas.drawText("........................", 385f, y + 28f, body)
+                    drawShapedText(canvas, "........................", 45f, y + 28f, body)
+                    drawShapedText(canvas, "........................", 205f, y + 28f, body)
+                    drawShapedText(canvas, "........................", 385f, y + 28f, body)
                 }
             }
             else -> drawCurriculumQuestions(canvas, t, body, p)
         }
-        canvas.drawText("Template ID: ${t.id}   |   Version: ${t.version}   |   Page $pageNumber/$pageCount", 42f, 815f, basePaint(8f, muted))
+        drawShapedText(canvas, "Template ID: ${t.id}   |   Version: ${t.version}   |   Page $pageNumber/$pageCount", 42f, 815f, basePaint(8f, muted))
     }
 
     private fun drawCurriculumQuestions(
@@ -135,7 +146,7 @@ class PdfTemplateGenerator(private val context: Context) {
         body: Paint,
         heading: Paint
     ) {
-        canvas.drawText("التدريبات والأسئلة", 45f, 250f, heading)
+        drawShapedText(canvas, "التدريبات والأسئلة", 45f, 250f, heading)
         val subject = template.subject
         val prompts = when {
             subject.contains("رياضيات") -> listOf(
@@ -176,14 +187,14 @@ class PdfTemplateGenerator(private val context: Context) {
         val rowHeight = if (count == 5) 100f else 88f
         repeat(count) { i ->
             val y = 278f + i * rowHeight
-            canvas.drawText("${i + 1}. ${prompts[i]}", 45f, y, body)
+            drawShapedText(canvas, "${i + 1}. ${prompts[i]}", 45f, y, body)
             canvas.drawLine(48f, y + 35f, 548f, y + 35f, basePaint(0.7f, muted))
             canvas.drawLine(48f, y + 62f, 548f, y + 62f, basePaint(0.7f, muted))
             if (template.stage == "ابتدائي") {
                 canvas.drawLine(48f, y + 82f, 548f, y + 82f, basePaint(0.5f, muted))
             }
         }
-        canvas.drawText("العلامة والتصحيح: ................................................................", 45f, 790f, basePaint(9f, muted))
+        drawShapedText(canvas, "العلامة والتصحيح: ................................................................", 45f, 790f, basePaint(9f, muted))
     }
 
     private fun drawOmr(canvas: Canvas, t: TemplateDefinition) {
@@ -219,8 +230,8 @@ class PdfTemplateGenerator(private val context: Context) {
         val optionGap = if (t.optionCount == 4) 31f else 28f
         val optionStartOffset = 58f
         labels.forEachIndexed { index, label ->
-            canvas.drawText(label, colStarts[0] + optionStartOffset + index * optionGap, 238f, header)
-            canvas.drawText(label, colStarts[1] + optionStartOffset + index * optionGap, 238f, header)
+            drawShapedText(canvas, label, colStarts[0] + optionStartOffset + index * optionGap, 238f, header)
+            drawShapedText(canvas, label, colStarts[1] + optionStartOffset + index * optionGap, 238f, header)
         }
 
         val coords = JSONArray()
@@ -229,7 +240,7 @@ class PdfTemplateGenerator(private val context: Context) {
             val row = if (col == 0) q - 1 else q - rowsPerColumn - 1
             val y = startY + row * rowGap
             val x0 = colStarts[col]
-            canvas.drawText(q.toString().padStart(3, '0'), x0, y + 3f, text)
+            drawShapedText(canvas, q.toString().padStart(3, '0'), x0, y + 3f, text)
             val optionObject = JSONObject()
             labels.forEachIndexed { index, label ->
                 val cx = x0 + optionStartOffset + index * optionGap
@@ -238,7 +249,7 @@ class PdfTemplateGenerator(private val context: Context) {
             }
             coords.put(JSONObject().put("question", q).put("page", 1).put("options", optionObject))
         }
-        canvas.drawText("Template ID: ${t.id}  |  Version: ${t.version}  |  A4 / 595x842 pt", 42f, 815f, basePaint(8f, muted))
+        drawShapedText(canvas, "Template ID: ${t.id}  |  Version: ${t.version}  |  A4 / 595x842 pt", 42f, 815f, basePaint(8f, muted))
         // The layout JSON is generated from the same coordinates used to draw the bubbles.
         pendingLayouts[t.id] = JSONObject()
             .put("templateId", t.id)
