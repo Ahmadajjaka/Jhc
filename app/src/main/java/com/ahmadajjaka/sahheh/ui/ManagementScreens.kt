@@ -162,10 +162,7 @@ fun ExamsScreen(database: SahhehDatabase) {
 fun ToolsScreen(database: SahhehDatabase) {
     var showBackup by remember { mutableStateOf(false) }
     if (showBackup) {
-        Column(Modifier.fillMaxSize()) {
-            TextButton(onClick = { showBackup = false }) { Text("العودة إلى الأدوات") }
-            BackupScreen(database)
-        }
+        BackupScreen(database, onBack = { showBackup = false })
         return
     }
     val tools = listOf(
@@ -360,7 +357,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
 }
 
 @Composable
-fun BackupScreen(database: SahhehDatabase) {
+fun BackupScreen(database: SahhehDatabase, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("يمكنك حفظ نسخة من الطلاب والامتحانات ومفاتيح الإجابة ونتائج التصحيح.") }
@@ -413,6 +410,9 @@ fun BackupScreen(database: SahhehDatabase) {
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (onBack != null) {
+            TextButton(onClick = onBack) { Text("العودة إلى الأدوات") }
+        }
         Text("النسخ الاحتياطي المحلي", color = Green)
         Text("النسخة بصيغة JSON وتشمل الطلاب والامتحانات ومفاتيح الإجابة ونتائج التصحيح. اختر مكان الحفظ بنفسك.")
         Button(
