@@ -72,8 +72,9 @@ class OcrModelManager(context: Context) {
                 }
             }
             val actual = gitBlobSha1(partial)
-            check(actual == language.gitBlobSha1) {
-                "فشل التحقق من سلامة نموذج ${language.code}؛ لم يتم تثبيته."
+            if (actual != language.gitBlobSha1) {
+                partial.delete()
+                error("فشل التحقق من سلامة نموذج ${language.code}؛ حُذف الملف غير السليم.")
             }
             if (destination.exists()) destination.delete()
             check(partial.renameTo(destination)) { "تعذر تثبيت نموذج OCR" }
