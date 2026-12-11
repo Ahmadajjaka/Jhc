@@ -28,6 +28,26 @@ class TemplateCatalogTest {
     }
 
     @Test
+    fun customTemplateMetadataDefaultsAndCopiesCorrectly() {
+        val original = TemplateCatalog.all.first()
+        assertEquals("", original.schoolName)
+        assertEquals("", original.teacherName)
+        assertEquals(0, original.durationMinutes)
+        assertEquals(0.0, original.totalMarks, 0.0)
+
+        val customized = original.copy(
+            schoolName = "مدرسة الأمل",
+            teacherName = "أحمد",
+            durationMinutes = 90,
+            totalMarks = 100.0
+        )
+        assertEquals("مدرسة الأمل", customized.schoolName)
+        assertEquals("أحمد", customized.teacherName)
+        assertEquals(90, customized.durationMinutes)
+        assertEquals(100.0, customized.totalMarks, 0.0)
+    }
+
+    @Test
     fun templateIdsAreUnique() {
         assertEquals(TemplateCatalog.all.size, TemplateCatalog.all.map { it.id }.toSet().size)
     }
