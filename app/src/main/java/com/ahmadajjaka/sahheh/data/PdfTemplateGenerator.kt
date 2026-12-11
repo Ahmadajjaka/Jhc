@@ -124,18 +124,65 @@ class PdfTemplateGenerator(private val context: Context) {
                     canvas.drawText("........................", 385f, y + 28f, body)
                 }
             }
-            else -> {
-                canvas.drawText("الأسئلة ومساحات الإجابة", 45f, 250f, p)
-                val count = 6
-                repeat(count) { i ->
-                    val y = 280f + i * 82f
-                    canvas.drawText("${i + 1}. ........................................................................", 45f, y, body)
-                    canvas.drawLine(48f, y + 34f, 548f, y + 34f, basePaint(0.7f, muted))
-                    canvas.drawLine(48f, y + 58f, 548f, y + 58f, basePaint(0.7f, muted))
-                }
-            }
+            else -> drawCurriculumQuestions(canvas, t, body, p)
         }
         canvas.drawText("Template ID: ${t.id}   |   Version: ${t.version}   |   Page $pageNumber/$pageCount", 42f, 815f, basePaint(8f, muted))
+    }
+
+    private fun drawCurriculumQuestions(
+        canvas: Canvas,
+        template: TemplateDefinition,
+        body: Paint,
+        heading: Paint
+    ) {
+        canvas.drawText("التدريبات والأسئلة", 45f, 250f, heading)
+        val subject = template.subject
+        val prompts = when {
+            subject.contains("رياضيات") -> listOf(
+                "أكمل خطوات الحل", "احسب الناتج موضحاً الطريقة", "حل المسألة الآتية",
+                "اكتشف الخطأ وصححه", "مسألة تطبيقية", "تحقق من صحة الحل"
+            )
+            subject.contains("عربية") || subject == "العربية" -> listOf(
+                "اقرأ النص ثم أجب عن الأسئلة", "استخرج المطلوب من النص",
+                "أعرب أو حلل المثال", "طبق القاعدة اللغوية", "اكتب فقرة مترابطة",
+                "راجع إجابتك وصححها"
+            )
+            subject.contains("فيزياء") || subject.contains("كيمياء") ||
+                subject.contains("علوم") || subject.contains("أحياء") -> listOf(
+                "عرّف المصطلح العلمي", "فسر الظاهرة أو علل", "قارن بين المفهومين",
+                "أكمل المخطط أو الجدول", "حل المسألة أو التطبيق", "استنتج من المعطيات"
+            )
+            subject.contains("إنكليزية") || subject.contains("إنكليزي") ||
+                subject.contains("فرنسية") || subject.contains("الإنكليزية") -> listOf(
+                "Vocabulary: complete the exercise", "Grammar: choose the correct form",
+                "Reading: answer the questions", "Rewrite the sentence",
+                "Translate the following", "Write a short paragraph"
+            )
+            subject.contains("تاريخ") || subject.contains("جغرافيا") ||
+                subject.contains("اجتماع") -> listOf(
+                "عرّف المفهوم أو المصطلح", "اذكر الأسباب والنتائج",
+                "قارن بين الحدثين", "رتب الأحداث أو المراحل",
+                "فسر الظاهرة", "استنتج من الوثيقة أو الخريطة"
+            )
+            else -> listOf(
+                "أجب عن السؤال بدقة", "اشرح الفكرة بأسلوبك",
+                "اذكر مثالاً مناسباً", "قارن بين العناصر",
+                "علل إجابتك", "اكتب خلاصة منظمة"
+            )
+        }
+        val count = if (template.stage == "ابتدائي" && template.grade.contains("1") ||
+            template.grade.contains("2") || template.grade.contains("3")) 5 else 6
+        val rowHeight = if (count == 5) 100f else 88f
+        repeat(count) { i ->
+            val y = 278f + i * rowHeight
+            canvas.drawText("${i + 1}. ${prompts[i]}", 45f, y, body)
+            canvas.drawLine(48f, y + 35f, 548f, y + 35f, basePaint(0.7f, muted))
+            canvas.drawLine(48f, y + 62f, 548f, y + 62f, basePaint(0.7f, muted))
+            if (template.stage == "ابتدائي") {
+                canvas.drawLine(48f, y + 82f, 548f, y + 82f, basePaint(0.5f, muted))
+            }
+        }
+        canvas.drawText("العلامة والتصحيح: ................................................................", 45f, 790f, basePaint(9f, muted))
     }
 
     private fun drawOmr(canvas: Canvas, t: TemplateDefinition) {
