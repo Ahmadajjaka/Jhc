@@ -95,6 +95,11 @@ private fun SahhehApp() {
     var selectedFilter by remember { mutableStateOf("الكل") }
     var selectedStage by remember { mutableStateOf("الكل") }
     var selectedForExport by remember { mutableStateOf<File?>(null) }
+    var editingTemplate by remember { mutableStateOf<TemplateDefinition?>(null) }
+    var customTitle by remember { mutableStateOf("") }
+    var customGrade by remember { mutableStateOf("") }
+    var customSubject by remember { mutableStateOf("") }
+    var customDescription by remember { mutableStateOf("") }
 
     val pdfExporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
@@ -278,6 +283,13 @@ private fun SahhehApp() {
                                             selectedForExport = file
                                             jsonExporter.launch(file.name)
                                         }
+                                    },
+                                    onEdit = {
+                                        editingTemplate = template
+                                        customTitle = template.title
+                                        customGrade = template.grade
+                                        customSubject = template.subject
+                                        customDescription = template.description
                                     }
                                 )
                             }
