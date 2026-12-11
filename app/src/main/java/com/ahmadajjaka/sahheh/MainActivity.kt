@@ -102,6 +102,10 @@ private fun SahhehApp() {
     var customGrade by remember { mutableStateOf("") }
     var customSubject by remember { mutableStateOf("") }
     var customDescription by remember { mutableStateOf("") }
+    var customSchoolName by remember { mutableStateOf("") }
+    var customTeacherName by remember { mutableStateOf("") }
+    var customDuration by remember { mutableStateOf("0") }
+    var customTotalMarks by remember { mutableStateOf("0") }
 
     val pdfExporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
@@ -292,6 +296,10 @@ private fun SahhehApp() {
                                         customGrade = template.grade
                                         customSubject = template.subject
                                         customDescription = template.description
+                                        customSchoolName = template.schoolName
+                                        customTeacherName = template.teacherName
+                                        customDuration = template.durationMinutes.toString()
+                                        customTotalMarks = template.totalMarks.toString()
                                     },
                                     onDelete = if (template.id.contains("-CUSTOM-")) {
                                         {
@@ -325,15 +333,32 @@ private fun SahhehApp() {
                         OutlinedTextField(customGrade, { customGrade = it }, label = { Text("الصف") }, singleLine = true)
                         OutlinedTextField(customSubject, { customSubject = it }, label = { Text("المادة") }, singleLine = true)
                         OutlinedTextField(customDescription, { customDescription = it }, label = { Text("وصف النموذج") }, minLines = 2)
+                        OutlinedTextField(customSchoolName, { customSchoolName = it }, label = { Text("اسم المدرسة") }, singleLine = true)
+                        OutlinedTextField(customTeacherName, { customTeacherName = it }, label = { Text("اسم المدرس") }, singleLine = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                customDuration, { customDuration = it.filter(Char::isDigit).take(4) },
+                                modifier = Modifier.weight(1f), label = { Text("المدة بالدقائق") }, singleLine = true
+                            )
+                            OutlinedTextField(
+                                customTotalMarks, { customTotalMarks = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
+                                modifier = Modifier.weight(1f), label = { Text("العلامة الكلية") }, singleLine = true
+                            )
+                        }
                     }
                 },
                 confirmButton = {
                     Button(onClick = {
-                        if (customTitle.isNotBlank() && customGrade.isNotBlank() && customSubject.isNotBlank()) {
+                        val duration = customDuration.toIntOrNull()
+                        val marks = customTotalMarks.toDoubleOrNull()
+                        if (customTitle.isNotBlank() && customGrade.isNotBlank() && customSubject.isNotBlank() &&
+                            duration != null && duration >= 0 && marks != null && marks >= 0) {
                             val customized = original.copy(
                                 id = original.id + "-CUSTOM-" + System.currentTimeMillis(),
                                 title = customTitle.trim(), grade = customGrade.trim(),
                                 subject = customSubject.trim(), description = customDescription.trim(),
+                                schoolName = customSchoolName.trim(), teacherName = customTeacherName.trim(),
+                                durationMinutes = duration, totalMarks = marks,
                                 version = original.version + 1
                             )
                             database.saveCustomTemplate(customized)
