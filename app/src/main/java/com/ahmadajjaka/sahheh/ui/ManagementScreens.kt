@@ -7,6 +7,9 @@ import androidx.core.content.FileProvider
 import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
@@ -263,7 +266,9 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
     val context = LocalContext.current
     var templateId by remember { mutableStateOf("OMR-20-4-V1") }
     var examIdText by remember { mutableStateOf("") }
-    var studentIdText by remember { mutableStateOf("") }
+    var selectedStudentId by remember { mutableStateOf<Long?>(null) }
+    var studentMenuExpanded by remember { mutableStateOf(false) }
+    val registeredStudents = remember { database.students() }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var status by remember { mutableStateOf("اختر صورة لورقة OMR مصوّرة بشكل مستقيم وكامل.") }
     var scan by remember { mutableStateOf<com.ahmadajjaka.sahheh.omr.OmrScanResult?>(null) }
@@ -311,8 +316,27 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
             label = { Text("معرّف قالب OMR") }, singleLine = true)
         OutlinedTextField(examIdText, { examIdText = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(),
             label = { Text("رقم الامتحان المحفوظ") }, singleLine = true)
-        OutlinedTextField(studentIdText, { studentIdText = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(),
-            label = { Text("رقم الطالب (اختياري)") }, singleLine = true)
+        Box {
+            Button(onClick = { studentMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                val selectedName = registeredStudents.firstOrNull { it.id == selectedStudentId }?.fullName
+                Text(selectedName?.let { "الطالب: $it" } ?: "اختيار طالب (اختياري)")
+            }
+            DropdownMenu(expanded = studentMenuExpanded, onDismissRequest = { studentMenuExpanded = false }) {
+                DropdownMenuItem(text = { Text("من دون ربط طالب") }, onClick = {
+                    selectedStudentId = null
+                    studentMenuExpanded = false
+                })
+                registeredStudents.forEach { student ->
+                    DropdownMenuItem(
+                        text = { Text("${student.fullName} — ${student.grade} ${student.section}") },
+                        onClick = {
+                            selectedStudentId = student.id
+                            studentMenuExpanded = false
+                        }
+                    )
+                }
+            }
+        }
         Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
             Text(if (bitmap == null) "اختيار صورة الورقة" else "تغيير صورة الورقة")
         }
@@ -387,7 +411,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
                     }.toString()
                     runCatching {
                         database.saveGradingResult(
-                            examId, studentIdText.toLongOrNull(), answersJson,
+                            examId, selectedStudentId, answersJson,
                             graded.earnedMarks, graded.possibleMarks, graded.reviewCount
                         )
                     }.onSuccess {
