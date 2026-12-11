@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.ahmadajjaka.sahheh.data.SahhehDatabase
 import com.ahmadajjaka.sahheh.data.PdfTemplateGenerator
+import com.ahmadajjaka.sahheh.data.ExamPdfReport
 import com.ahmadajjaka.sahheh.data.TemplateCatalog
 import com.ahmadajjaka.sahheh.omr.AnswerGrader
 import com.ahmadajjaka.sahheh.omr.OmrImageAnalyzer
@@ -264,6 +265,19 @@ fun ReportsScreen(database: SahhehDatabase) {
                 .onFailure { exportMessage = "فشل التصدير: ${it.message}" }
         }
     }
+    val examPdfExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val exam = selectedExam
+        if (uri != null && exam != null) {
+            runCatching {
+                val bytes = ExamPdfReport.create(exam, database.examReportRows(exam.id))
+                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: error("تعذّر فتح ملف PDF")
+            }.onSuccess { exportMessage = "تم إنشاء تقرير PDF للامتحان المحدد." }
+                .onFailure { exportMessage = "فشل إنشاء PDF: ${it.message}" }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Text("التقارير والإحصاءات", color = Green)
@@ -309,6 +323,11 @@ fun ReportsScreen(database: SahhehDatabase) {
                         modifier = Modifier.fillMaxWidth(),
                         enabled = examRows.isNotEmpty()
                     ) { Text("تصدير نتائج هذا الامتحان CSV") }
+                    Button(
+                        onClick = { examPdfExporter.launch("sahheh-exam-${selectedExam.id}-report.pdf") },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = examRows.isNotEmpty()
+                    ) { Text("إنشاء تقرير PDF قابل للطباعة") }
                     examRows.forEach { row ->
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
