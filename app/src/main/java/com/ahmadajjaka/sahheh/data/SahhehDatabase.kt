@@ -407,6 +407,14 @@ class SahhehDatabase(context: Context) :
                     .put("possibleMarks", c.getDouble(5)).put("reviewRequired", c.getInt(6))
                     .put("createdAt", c.getLong(7))
             })
+            .put("customTemplates", rows("SELECT id,title,description,stage,grade,subject,kind,question_count,option_count,is_omr,source_label,version FROM custom_templates") { c ->
+                JSONObject().put("id", c.getString(0)).put("title", c.getString(1))
+                    .put("description", c.getString(2)).put("stage", c.getString(3))
+                    .put("grade", c.getString(4)).put("subject", c.getString(5))
+                    .put("kind", c.getString(6)).put("questionCount", c.getInt(7))
+                    .put("optionCount", c.getInt(8)).put("isOmr", c.getInt(9) != 0)
+                    .put("sourceLabel", c.getString(10)).put("version", c.getInt(11))
+            })
         return root.toString(2)
     }
 
@@ -422,11 +430,13 @@ class SahhehDatabase(context: Context) :
         val exams = root.getJSONArray("exams")
         val keys = root.getJSONArray("answerKeys")
         val results = root.getJSONArray("gradingResults")
+        val customTemplates = root.optJSONArray("customTemplates") ?: JSONArray()
         val db = writableDatabase
         var restored = 0
         db.beginTransaction()
         try {
             db.delete("grading_results", null, null)
+            db.delete("custom_templates", null, null)
             db.delete("answer_keys", null, null)
             db.delete("exams", null, null)
             db.delete("students", null, null)
@@ -470,6 +480,19 @@ class SahhehDatabase(context: Context) :
                     put("created_at", x.optLong("createdAt"))
                 }
                 db.insertOrThrow("grading_results", null, v); restored++
+            }
+            for (i in 0 until customTemplates.length()) {
+                val x = customTemplates.getJSONObject(i)
+                val v = ContentValues().apply {
+                    put("id", x.getString("id")); put("title", x.getString("title"))
+                    put("description", x.optString("description")); put("stage", x.optString("stage"))
+                    put("grade", x.optString("grade")); put("subject", x.optString("subject"))
+                    put("kind", x.optString("kind")); put("question_count", x.optInt("questionCount"))
+                    put("option_count", x.optInt("optionCount")); put("is_omr", if (x.optBoolean("isOmr")) 1 else 0)
+                    put("source_label", x.optString("sourceLabel")); put("version", x.optInt("version", 1))
+                    put("updated_at", System.currentTimeMillis())
+                }
+                db.insertOrThrow("custom_templates", null, v); restored++
             }
             db.setTransactionSuccessful()
         } finally {
