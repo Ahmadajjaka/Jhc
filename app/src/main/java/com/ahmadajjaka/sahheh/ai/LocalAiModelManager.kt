@@ -45,9 +45,20 @@ class LocalAiModelManager(context: Context) {
         try {
             val response = connection.responseCode
             if (response !in 200..299) error("تعذر تنزيل نموذج الذكاء الاصطناعي (HTTP $response)")
-            val append = response == HttpURLConnection.HTTP_PARTIAL && partialFile.exists()
-            if (!append) partialFile.delete()
-            val alreadyDownloaded = if (append) partialFile.length() else 0L
+            val existingLength = partialFile.length()
+            val append = if (response == HttpURLConnection.HTTP_PARTIAL) {
+                val rangeStart = AiModelIntegrity.contentRangeStart(connection.getHeaderField("Content-Range"))
+                check(rangeStart != null && rangeStart == existingLength && existingLength > 0L) {
+                    partialFile.delete()
+                    "استجابة استئناف التنزيل غير متطابقة؛ أعد المحاولة لبدء تنزيل سليم."
+                }
+                true
+            } else {
+                // A server that ignores Range returns 200; restart instead of appending duplicate bytes.
+                partialFile.delete()
+                false
+            }
+            val alreadyDownloaded = if (append) existingLength else 0L
             val responseLength = connection.contentLengthLong.coerceAtLeast(0L)
             val total = if (responseLength > 0) alreadyDownloaded + responseLength else -1L
             connection.inputStream.use { input ->
@@ -80,6 +91,18 @@ class LocalAiModelManager(context: Context) {
 }
 
 internal object AiModelIntegrity {
+    private val contentRangePattern = Regex("^bytes (\\\\d+)-(\\\\d+)/(\\\\d+|\\\\*)$")
+
+    fun contentRangeStart(header: String?): Long? {
+        val match = header?.let(contentRangePattern::matchEntire) ?: return null
+        val start = match.groupValues[1].toLongOrNull() ?: return null
+        val end = match.groupValues[2].toLongOrNull() ?: return null
+        if (end < start) return null
+        val total = match.groupValues[3]
+        if (total != "*" && (total.toLongOrNull()?.let { it <= end } != false)) return null
+        return start
+    }
+
     fun sha256(bytes: ByteArray): String = bytes.inputStream().use { sha256(it) }
 
     fun sha256(input: java.io.InputStream): String {
