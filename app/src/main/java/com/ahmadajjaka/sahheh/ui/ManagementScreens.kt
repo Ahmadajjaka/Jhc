@@ -42,6 +42,8 @@ import com.ahmadajjaka.sahheh.data.ExamPdfReport
 import com.ahmadajjaka.sahheh.data.TemplateCatalog
 import com.ahmadajjaka.sahheh.omr.AnswerGrader
 import com.ahmadajjaka.sahheh.omr.OmrImageAnalyzer
+import com.ahmadajjaka.sahheh.ocr.OcrLanguage
+import com.ahmadajjaka.sahheh.ocr.OcrModelManager
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
@@ -196,7 +198,42 @@ fun ExamsScreen(database: SahhehDatabase) {
 
 @Composable
 fun ToolsScreen(database: SahhehDatabase) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ocrManager = remember { OcrModelManager(context) }
     var showBackup by remember { mutableStateOf(false) }
+    var ocrStatus by remember { mutableStateOf("نزّل حزمة اللغة مرة واحدة؛ بعدها يعمل التعرف دون إنترنت.") }
+    var ocrText by remember { mutableStateOf("") }
+    var ocrBusy by remember { mutableStateOf(false) }
+    var selectedOcrLanguage by remember { mutableStateOf(OcrLanguage.ARABIC) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            ocrBusy = true
+            ocrStatus = "جارٍ تحليل الصورة محلياً..."
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bitmap = context.contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it)
+                        } ?: error("تعذر قراءة الصورة")
+                        try {
+                            ocrManager.recognize(bitmap, setOf(selectedOcrLanguage))
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    }
+                }
+                ocrBusy = false
+                result.fold(
+                    onSuccess = {
+                        ocrText = it.text
+                        ocrStatus = "اكتمل التحليل المحلي — ثقة المحرك: ${it.confidencePercent}%"
+                    },
+                    onFailure = { ocrStatus = "تعذر التحليل: ${it.message}" }
+                )
+            }
+        }
+    }
     if (showBackup) {
         BackupScreen(database, onBack = { showBackup = false })
         return
@@ -207,7 +244,8 @@ fun ToolsScreen(database: SahhehDatabase) {
         "الامتحانات ومفاتيح الإجابة" to "متاحة — إنشاء الامتحان وحفظ المفتاح",
         "تصحيح OMR" to "اكتشاف علامات الزوايا وتصحيح المنظور ثم قراءة الدوائر؛ يلزم التحقق الميداني بصور كاميرا متنوعة",
         "تقارير العلامات والإحصاءات" to "إحصاءات مباشرة من قاعدة البيانات المحلية",
-        "المساعد المحلي بالذكاء الاصطناعي" to "سيُدمج بعد استكمال الأدوات واختبارها"
+        "OCR عربي وإنجليزي" to "محرك Tesseract محلي؛ نزّل ملفات اللغة مرة واحدة ثم اعمل دون إنترنت",
+        "المساعد المحلي بالذكاء الاصطناعي" to "سيُدمج بعد استكمال أدوات القراءة والاختبارات"
     )
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("أدوات صَحّح", color = Green)
@@ -216,6 +254,68 @@ fun ToolsScreen(database: SahhehDatabase) {
                 Column(Modifier.padding(16.dp)) {
                     Text(item, color = Green)
                     Text(status, color = Color.Gray)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("التعرّف الضوئي على النصوص OCR", color = Green)
+                Text("العربية والإنجليزية — النماذج الرسمية من tessdata_fast، مع استئناف التنزيل والتحقق من بصمة Git قبل التثبيت.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !ocrBusy,
+                        onClick = {
+                            selectedOcrLanguage = OcrLanguage.ARABIC
+                            ocrBusy = true
+                            ocrStatus = "جارٍ تثبيت نموذج العربية..."
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { ocrManager.install(OcrLanguage.ARABIC) }
+                                }
+                                ocrBusy = false
+                                ocrStatus = result.fold(
+                                    onSuccess = { "نموذج العربية مثبت ومتحقق منه." },
+                                    onFailure = { "فشل تثبيت العربية: ${it.message}" }
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("تثبيت العربية") }
+                    Button(
+                        enabled = !ocrBusy,
+                        onClick = {
+                            selectedOcrLanguage = OcrLanguage.ENGLISH
+                            ocrBusy = true
+                            ocrStatus = "جارٍ تثبيت نموذج الإنجليزية..."
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { ocrManager.install(OcrLanguage.ENGLISH) }
+                                }
+                                ocrBusy = false
+                                ocrStatus = result.fold(
+                                    onSuccess = { "نموذج الإنجليزية مثبت ومتحقق منه." },
+                                    onFailure = { "فشل تثبيت الإنجليزية: ${it.message}" }
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("تثبيت الإنجليزية") }
+                }
+                Button(
+                    enabled = !ocrBusy && ocrManager.isInstalled(selectedOcrLanguage),
+                    onClick = { imagePicker.launch("image/*") },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("اختيار صورة وقراءة النص") }
+                Text(ocrStatus, color = Color.Gray)
+                if (ocrBusy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (ocrText.isNotBlank()) {
+                    OutlinedTextField(
+                        value = ocrText,
+                        onValueChange = { ocrText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("النص المستخرج — قابل للتعديل") },
+                        minLines = 4
+                    )
                 }
             }
         }
