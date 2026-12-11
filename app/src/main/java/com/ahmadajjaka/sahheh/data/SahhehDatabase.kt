@@ -153,6 +153,19 @@ class SahhehDatabase(context: Context) :
         writableDatabase.insertWithOnConflict("answer_keys", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    fun answerKeys(examId: Long): List<Pair<Int, Pair<String, Double>>> {
+        val result = mutableListOf<Pair<Int, Pair<String, Double>>>()
+        readableDatabase.query(
+            "answer_keys", arrayOf("question_number", "correct_answer", "mark"),
+            "exam_id=?", arrayOf(examId.toString()), null, null, "question_number ASC"
+        ).use { c ->
+            while (c.moveToNext()) {
+                result += c.getInt(0) to (c.getString(1) to c.getDouble(2))
+            }
+        }
+        return result
+    }
+
     fun answerKey(examId: Long): Map<Int, Pair<String, Double>> {
         val result = linkedMapOf<Int, Pair<String, Double>>()
         readableDatabase.query("answer_keys", arrayOf("question_number", "correct_answer", "mark"),
