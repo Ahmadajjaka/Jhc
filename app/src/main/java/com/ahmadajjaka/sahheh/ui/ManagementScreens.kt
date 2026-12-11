@@ -197,8 +197,22 @@ fun ToolsScreen(database: SahhehDatabase) {
 
 @Composable
 fun ReportsScreen(database: SahhehDatabase) {
+    val context = LocalContext.current
     var refresh by remember { mutableStateOf(0) }
     val report = remember(refresh) { database.reportSummary() }
+    var exportMessage by remember { mutableStateOf("") }
+    val csvExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(database.exportResultsCsv().toByteArray(Charsets.UTF_8))
+                } ?: error("تعذّر فتح ملف التصدير")
+            }.onSuccess { exportMessage = "تم تصدير سجل العلامات بصيغة CSV." }
+                .onFailure { exportMessage = "فشل التصدير: ${it.message}" }
+        }
+    }
     Column(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -208,6 +222,9 @@ fun ReportsScreen(database: SahhehDatabase) {
             Button(onClick = { refresh++ }) { Text("تحديث") }
         }
         Text("الأرقام التالية محسوبة من السجلات المحفوظة على هذا الجهاز.")
+        Button(onClick = { csvExporter.launch("sahheh-grades-${System.currentTimeMillis()}.csv") },
+            modifier = Modifier.fillMaxWidth()) { Text("تصدير سجل العلامات CSV") }
+        if (exportMessage.isNotBlank()) Text(exportMessage, color = Green)
         val metrics = listOf(
             "عدد الطلاب" to report.studentsCount.toString(),
             "عدد الامتحانات" to report.examsCount.toString(),
