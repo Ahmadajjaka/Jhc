@@ -106,19 +106,22 @@ fun ExamsScreen(database: SahhehDatabase) {
 @Composable
 fun ToolsScreen() {
     val tools = listOf(
-        "مكتبة القوالب وملفات PDF",
-        "إدارة الطلاب والصفوف",
-        "إنشاء الامتحانات ومفاتيح الإجابة",
-        "تصحيح OMR مع مراجعة الحالات غير الواضحة",
-        "تقارير العلامات والإحصاءات",
-        "مساعد محلي بالذكاء الاصطناعي — سيُفعّل بعد دمج النموذج واختباره",
-        "إعدادات النسخ الاحتياطي والتصدير"
+        "مكتبة القوالب وملفات PDF" to "متاحة",
+        "إدارة الطلاب والصفوف" to "متاحة — حفظ محلي",
+        "إنشاء الامتحانات" to "متاحة — مفاتيح الإجابة قيد استكمال الواجهة",
+        "تصحيح OMR" to "نواة احتساب العلامات متاحة — قراءة الصور قيد التطوير",
+        "تقارير العلامات والإحصاءات" to "قيد التطوير",
+        "المساعد المحلي بالذكاء الاصطناعي" to "المرحلة الأخيرة — بعد اكتمال الأدوات الأساسية",
+        "النسخ الاحتياطي والاستعادة" to "قيد التطوير"
     )
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("أدوات صَحّح", color = Green)
-        tools.forEach { item ->
+        tools.forEach { (item, status) ->
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
-                Text(item, modifier = Modifier.padding(16.dp))
+                Column(Modifier.padding(16.dp)) {
+                    Text(item, color = Green)
+                    Text(status, color = Color.Gray)
+                }
             }
         }
     }
