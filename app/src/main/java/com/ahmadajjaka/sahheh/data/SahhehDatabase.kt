@@ -112,8 +112,9 @@ class SahhehDatabase(context: Context) :
     }
 
     /**
-     * Versioned, additive migrations. Existing teacher data is preserved;
-     * each migration only adds indexes and never drops or rewrites records.
+     * Versioned, additive migrations. Existing teacher records are preserved;
+     * schema upgrades add indexes, tables or nullable/defaulted metadata columns
+     * without dropping or rewriting existing rows.
      */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
