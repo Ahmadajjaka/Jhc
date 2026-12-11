@@ -100,7 +100,7 @@ class OcrModelManager(context: Context) {
             )
         } finally {
             api.clear()
-            api.end()
+            api.recycle()
         }
     }
 
