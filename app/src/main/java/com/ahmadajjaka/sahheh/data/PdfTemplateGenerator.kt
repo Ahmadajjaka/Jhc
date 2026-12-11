@@ -1,0 +1,215 @@
+package com.ahmadajjaka.sahheh.data
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+
+class PdfTemplateGenerator(private val context: Context) {
+    private val pageWidth = 595
+    private val pageHeight = 842
+    private val ink = 0xFF172B25.toInt()
+    private val muted = 0xFF65736D.toInt()
+    private val accent = 0xFF176B52.toInt()
+
+    fun outputDirectory(): File = File(context.filesDir, "templates").apply { mkdirs() }
+
+    fun generateAll(): List<File> = TemplateCatalog.all.mapNotNull { template ->
+        runCatching { generate(template) }.getOrNull()
+    }
+
+    fun fileFor(template: TemplateDefinition): File =
+        File(outputDirectory(), "${template.id}.pdf")
+
+    fun generate(template: TemplateDefinition): File {
+        val target = fileFor(template)
+        if (target.exists() && target.length() > 500L) {
+            if (template.isOmr && !layoutFileFor(template).exists()) writeOmrJson(template)
+            return target
+        }
+
+        val document = PdfDocument()
+        try {
+            val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+            val page = document.startPage(info)
+            if (template.isOmr) drawOmr(page.canvas, template) else drawGeneral(page.canvas, template)
+            document.finishPage(page)
+            FileOutputStream(target).use { document.writeTo(it) }
+        } finally {
+            document.close()
+        }
+        if (template.isOmr) writeOmrJson(template)
+        return target
+    }
+
+    fun layoutFileFor(template: TemplateDefinition): File =
+        File(outputDirectory(), "${template.id}.json")
+
+    private fun basePaint(size: Float, color: Int = ink, bold: Boolean = false) =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size
+            this.color = color
+            typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+
+    private fun drawHeader(canvas: Canvas, title: String, subtitle: String) {
+        val p = basePaint(18f, accent, true)
+        canvas.drawText("SAHHEH  |  صَحِّح", 42f, 42f, basePaint(12f, muted, true))
+        canvas.drawText(title, 42f, 82f, p)
+        canvas.drawText(subtitle, 42f, 105f, basePaint(9f, muted))
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; strokeWidth = 1.4f }
+        canvas.drawLine(42f, 118f, 553f, 118f, line)
+    }
+
+    private fun drawStudentFields(canvas: Canvas, y: Float = 145f) {
+        val p = basePaint(10f)
+        canvas.drawText("المدرسة: ........................................", 42f, y, p)
+        canvas.drawText("الصف: ....................", 360f, y, p)
+        canvas.drawText("الاسم: ........................................", 42f, y + 28f, p)
+        canvas.drawText("المادة: ....................", 360f, y + 28f, p)
+        canvas.drawText("التاريخ: ....................", 42f, y + 56f, p)
+        canvas.drawText("العلامة: ........ / ........", 360f, y + 56f, p)
+    }
+
+    private fun drawGeneral(canvas: Canvas, t: TemplateDefinition) {
+        drawHeader(canvas, t.title, t.description)
+        drawStudentFields(canvas)
+        val p = basePaint(11f, ink, true)
+        val body = basePaint(10f)
+        when (t.id) {
+            "GEN-RUBRIC-001" -> {
+                canvas.drawText("معيار التصحيح", 45f, 250f, p)
+                canvas.drawText("العلامة", 365f, 250f, p)
+                canvas.drawText("ملاحظات", 455f, 250f, p)
+                repeat(12) { i ->
+                    val y = 270f + i * 38f
+                    canvas.drawLine(42f, y, 553f, y, basePaint(1f, muted))
+                    canvas.drawText("${i + 1}. ................................................", 45f, y + 23f, body)
+                    canvas.drawText("........", 370f, y + 23f, body)
+                    canvas.drawText("................", 455f, y + 23f, body)
+                }
+            }
+            "GEN-GRADES-001" -> {
+                canvas.drawText("الرقم", 48f, 250f, p)
+                canvas.drawText("اسم الطالب", 105f, 250f, p)
+                canvas.drawText("العلامة", 410f, 250f, p)
+                repeat(15) { i ->
+                    val y = 270f + i * 32f
+                    canvas.drawLine(42f, y, 553f, y, basePaint(1f, muted))
+                    canvas.drawText("${i + 1}", 55f, y + 21f, body)
+                    canvas.drawText("........................................", 105f, y + 21f, body)
+                    canvas.drawText("..............", 410f, y + 21f, body)
+                }
+            }
+            "GEN-FOLLOW-001" -> {
+                canvas.drawText("المجال", 45f, 250f, p)
+                canvas.drawText("مواطن القوة", 205f, 250f, p)
+                canvas.drawText("جوانب تحتاج دعماً", 385f, 250f, p)
+                repeat(9) { i ->
+                    val y = 280f + i * 48f
+                    canvas.drawLine(42f, y, 553f, y, basePaint(1f, muted))
+                    canvas.drawText("........................", 45f, y + 28f, body)
+                    canvas.drawText("........................", 205f, y + 28f, body)
+                    canvas.drawText("........................", 385f, y + 28f, body)
+                }
+            }
+            else -> {
+                canvas.drawText("الأسئلة ومساحات الإجابة", 45f, 250f, p)
+                val count = if (t.id == "GEN-BOOKLET-001") 8 else 6
+                repeat(count) { i ->
+                    val y = 280f + i * 82f
+                    canvas.drawText("${i + 1}. ........................................................................", 45f, y, body)
+                    canvas.drawLine(48f, y + 34f, 548f, y + 34f, basePaint(0.7f, muted))
+                    canvas.drawLine(48f, y + 58f, 548f, y + 58f, basePaint(0.7f, muted))
+                }
+            }
+        }
+        canvas.drawText("Template ID: ${t.id}   |   Version: ${t.version}   |   A4", 42f, 815f, basePaint(8f, muted))
+    }
+
+    private fun drawOmr(canvas: Canvas, t: TemplateDefinition) {
+        drawHeader(canvas, t.title, "أظلل دائرة واحدة فقط لكل سؤال. استخدم قلماً داكناً.")
+        drawStudentFields(canvas, 142f)
+        val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt() }
+        val markerSize = 14f
+        listOf(
+            RectF(28f, 28f, 28f + markerSize, 28f + markerSize),
+            RectF(553f, 28f, 553f + markerSize, 28f + markerSize),
+            RectF(28f, 790f, 28f + markerSize, 790f + markerSize),
+            RectF(553f, 790f, 553f + markerSize, 790f + markerSize)
+        ).forEach { canvas.drawRect(it, marker) }
+
+        val labels = if (t.optionCount == 4) listOf("A", "B", "C", "D") else listOf("A", "B", "C", "D", "E")
+        val bubble = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF111111.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 1.1f
+        }
+        val text = basePaint(7.5f, ink)
+        val header = basePaint(8f, accent, true)
+        val startY = 250f
+        val rowGap = if (t.questionCount <= 40) 25f else if (t.questionCount <= 80) 17f else 10.2f
+        val rowsPerColumn = (t.questionCount + 1) / 2
+        val colStarts = listOf(52f, 310f)
+        val radius = if (t.questionCount >= 100) 3.3f else 4.5f
+        val optionGap = if (t.optionCount == 4) 31f else 28f
+        val optionStartOffset = 58f
+        labels.forEachIndexed { index, label ->
+            canvas.drawText(label, colStarts[0] + optionStartOffset + index * optionGap, 238f, header)
+            canvas.drawText(label, colStarts[1] + optionStartOffset + index * optionGap, 238f, header)
+        }
+
+        val coords = JSONArray()
+        for (q in 1..t.questionCount) {
+            val col = if (q <= rowsPerColumn) 0 else 1
+            val row = if (col == 0) q - 1 else q - rowsPerColumn - 1
+            val y = startY + row * rowGap
+            val x0 = colStarts[col]
+            canvas.drawText(q.toString().padStart(3, '0'), x0, y + 3f, text)
+            val optionObject = JSONObject()
+            labels.forEachIndexed { index, label ->
+                val cx = x0 + optionStartOffset + index * optionGap
+                canvas.drawCircle(cx, y, radius, bubble)
+                optionObject.put(label, JSONObject().put("x", cx.toDouble()).put("y", y.toDouble()).put("radius", radius.toDouble()))
+            }
+            coords.put(JSONObject().put("question", q).put("page", 1).put("options", optionObject))
+        }
+        canvas.drawText("Template ID: ${t.id}  |  Version: ${t.version}  |  A4 / 595x842 pt", 42f, 815f, basePaint(8f, muted))
+        // The layout JSON is generated from the same coordinates used to draw the bubbles.
+        pendingLayouts[t.id] = JSONObject()
+            .put("templateId", t.id)
+            .put("version", t.version)
+            .put("pageWidthPt", pageWidth)
+            .put("pageHeightPt", pageHeight)
+            .put("questionCount", t.questionCount)
+            .put("optionLabels", JSONArray(labels))
+            .put("calibrationMarkers", JSONArray().put(JSONObject().put("x", 28).put("y", 28).put("size", 14))
+                .put(JSONObject().put("x", 553).put("y", 28).put("size", 14))
+                .put(JSONObject().put("x", 28).put("y", 790).put("size", 14))
+                .put(JSONObject().put("x", 553).put("y", 790).put("size", 14)))
+            .put("questions", coords)
+            .put("coordinateUnit", "PDF points; origin at top-left")
+            .put("source", "Generated from the same drawing geometry; calibrate against camera captures before production use.")
+    }
+
+    private val pendingLayouts = mutableMapOf<String, JSONObject>()
+
+    private fun writeOmrJson(t: TemplateDefinition) {
+        val layout = pendingLayouts[t.id] ?: run {
+            // Regenerate the layout deterministically using the exact drawing routine.
+            val doc = PdfDocument()
+            val page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create())
+            drawOmr(page.canvas, t)
+            doc.finishPage(page)
+            doc.close()
+            pendingLayouts[t.id]
+        } ?: return
+        layoutFileFor(t).writeText(layout.toString(2), Charsets.UTF_8)
+    }
+}
