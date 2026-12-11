@@ -212,6 +212,37 @@ class SahhehDatabase(context: Context) :
         return writableDatabase.insertOrThrow("grading_results", null, values)
     }
 
+    /** Excel-friendly UTF-8 CSV of recorded grades, with a BOM for Arabic text. */
+    fun exportResultsCsv(): String {
+        fun csv(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
+        val output = StringBuilder("\uFEFF")
+        output.append(listOf("اسم الطالب", "الصف", "الامتحان", "المادة", "العلامة", "العلامة الكلية", "النسبة المئوية", "حالات المراجعة", "تاريخ التسجيل").joinToString(",") { csv(it) })
+        output.append("\r\n")
+        readableDatabase.rawQuery(
+            """SELECT COALESCE(s.full_name,''), COALESCE(s.grade,e.grade,''), e.title,
+                e.subject, g.earned_marks, g.possible_marks, g.review_required, g.created_at
+               FROM grading_results g
+               JOIN exams e ON e.id=g.exam_id
+               LEFT JOIN students s ON s.id=g.student_id
+               ORDER BY g.created_at DESC""".trimIndent(), null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val earned = c.getDouble(4)
+                val possible = c.getDouble(5)
+                val percent = if (possible > 0) earned * 100.0 / possible else 0.0
+                val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT)
+                    .format(java.util.Date(c.getLong(7)))
+                val values = listOf(
+                    c.getString(0), c.getString(1), c.getString(2), c.getString(3),
+                    earned.toString(), possible.toString(), "%.2f".format(java.util.Locale.ROOT, percent),
+                    c.getInt(6).toString(), date
+                )
+                output.append(values.joinToString(",") { csv(it) }).append("\r\n")
+            }
+        }
+        return output.toString()
+    }
+
     /** Exports every locally stored record as a versioned JSON backup. */
     fun exportBackupJson(): String {
         val db = readableDatabase
