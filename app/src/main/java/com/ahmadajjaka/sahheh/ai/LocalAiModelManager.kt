@@ -64,8 +64,9 @@ class LocalAiModelManager(context: Context) {
                     output.fd.sync()
                 }
             }
-            check(sha256(partialFile) == SahhehAiModel.SHA256) {
-                "فشل التحقق من SHA-256 للنموذج؛ تم رفض الملف."
+            if (sha256(partialFile) != SahhehAiModel.SHA256) {
+                partialFile.delete()
+                error("فشل التحقق من SHA-256 للنموذج؛ حُذف الملف غير السليم ويمكن إعادة التنزيل.")
             }
             if (modelFile.exists()) modelFile.delete()
             check(partialFile.renameTo(modelFile)) { "تعذر تثبيت نموذج الذكاء الاصطناعي" }
