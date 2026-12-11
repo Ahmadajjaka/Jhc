@@ -53,7 +53,7 @@ class LocalAiModelManager(context: Context) {
         }
         try {
             val response = connection.responseCode
-            if (response == HttpURLConnection.HTTP_REQUESTED_RANGE_NOT_SATISFIABLE) {
+            if (response == 416) {
                 // A stale/complete partial file can make Range requests return 416.
                 // Remove it so the next user retry starts a clean full download.
                 partialFile.delete()
