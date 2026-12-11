@@ -170,8 +170,9 @@ class PdfTemplateGenerator(private val context: Context) {
                 "علل إجابتك", "اكتب خلاصة منظمة"
             )
         }
-        val count = if (template.stage == "ابتدائي" && template.grade.contains("1") ||
-            template.grade.contains("2") || template.grade.contains("3")) 5 else 6
+        val earlyPrimary = template.stage == "ابتدائي" &&
+            (template.grade.contains("1") || template.grade.contains("2") || template.grade.contains("3"))
+        val count = if (earlyPrimary) 5 else 6
         val rowHeight = if (count == 5) 100f else 88f
         repeat(count) { i ->
             val y = 278f + i * rowHeight
