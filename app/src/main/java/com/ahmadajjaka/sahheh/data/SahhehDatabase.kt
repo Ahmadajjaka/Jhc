@@ -50,7 +50,7 @@ data class ExamRecord(
  * no account, cloud service, or network permission is required.
  */
 class SahhehDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "sahheh_local.db", null, 3) {
+    SQLiteOpenHelper(context.applicationContext, "sahheh_local.db", null, 4) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
@@ -122,6 +122,9 @@ class SahhehDatabase(context: Context) :
         if (oldVersion < 3) {
             createCustomTemplatesTable(db)
         }
+        if (oldVersion < 4) {
+            addCustomTemplateMetadataColumns(db)
+        }
     }
 
     private fun createCustomTemplatesTable(db: SQLiteDatabase) {
@@ -139,10 +142,21 @@ class SahhehDatabase(context: Context) :
               is_omr INTEGER NOT NULL DEFAULT 0,
               source_label TEXT NOT NULL DEFAULT '',
               version INTEGER NOT NULL DEFAULT 1,
+              school_name TEXT NOT NULL DEFAULT '',
+              teacher_name TEXT NOT NULL DEFAULT '',
+              duration_minutes INTEGER NOT NULL DEFAULT 0,
+              total_marks REAL NOT NULL DEFAULT 0,
               updated_at INTEGER NOT NULL
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_custom_templates_updated ON custom_templates(updated_at DESC)")
+    }
+
+    private fun addCustomTemplateMetadataColumns(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE custom_templates ADD COLUMN school_name TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE custom_templates ADD COLUMN teacher_name TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE custom_templates ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE custom_templates ADD COLUMN total_marks REAL NOT NULL DEFAULT 0")
     }
 
     private fun createPerformanceIndexes(db: SQLiteDatabase) {
@@ -162,6 +176,8 @@ class SahhehDatabase(context: Context) :
             put("kind", template.kind); put("question_count", template.questionCount)
             put("option_count", template.optionCount); put("is_omr", if (template.isOmr) 1 else 0)
             put("source_label", template.sourceLabel); put("version", template.version)
+            put("school_name", template.schoolName); put("teacher_name", template.teacherName)
+            put("duration_minutes", template.durationMinutes); put("total_marks", template.totalMarks)
             put("updated_at", System.currentTimeMillis())
         }
         writableDatabase.insertWithOnConflict("custom_templates", null, values, SQLiteDatabase.CONFLICT_REPLACE)
@@ -172,7 +188,8 @@ class SahhehDatabase(context: Context) :
         readableDatabase.query(
             "custom_templates",
             arrayOf("id", "title", "description", "stage", "grade", "subject", "kind",
-                "question_count", "option_count", "is_omr", "source_label", "version"),
+                "question_count", "option_count", "is_omr", "source_label", "version",
+                "school_name", "teacher_name", "duration_minutes", "total_marks"),
             null, null, null, null, "updated_at DESC"
         ).use { cursor ->
             while (cursor.moveToNext()) result += TemplateDefinition(
@@ -181,7 +198,9 @@ class SahhehDatabase(context: Context) :
                 grade = cursor.getString(4), subject = cursor.getString(5),
                 kind = cursor.getString(6), questionCount = cursor.getInt(7),
                 optionCount = cursor.getInt(8), isOmr = cursor.getInt(9) != 0,
-                sourceLabel = cursor.getString(10), version = cursor.getInt(11)
+                sourceLabel = cursor.getString(10), version = cursor.getInt(11),
+                schoolName = cursor.getString(12), teacherName = cursor.getString(13),
+                durationMinutes = cursor.getInt(14), totalMarks = cursor.getDouble(15)
             )
         }
         return result
@@ -407,13 +426,15 @@ class SahhehDatabase(context: Context) :
                     .put("possibleMarks", c.getDouble(5)).put("reviewRequired", c.getInt(6))
                     .put("createdAt", c.getLong(7))
             })
-            .put("customTemplates", rows("SELECT id,title,description,stage,grade,subject,kind,question_count,option_count,is_omr,source_label,version FROM custom_templates") { c ->
+            .put("customTemplates", rows("SELECT id,title,description,stage,grade,subject,kind,question_count,option_count,is_omr,source_label,version,school_name,teacher_name,duration_minutes,total_marks FROM custom_templates") { c ->
                 JSONObject().put("id", c.getString(0)).put("title", c.getString(1))
                     .put("description", c.getString(2)).put("stage", c.getString(3))
                     .put("grade", c.getString(4)).put("subject", c.getString(5))
                     .put("kind", c.getString(6)).put("questionCount", c.getInt(7))
                     .put("optionCount", c.getInt(8)).put("isOmr", c.getInt(9) != 0)
                     .put("sourceLabel", c.getString(10)).put("version", c.getInt(11))
+                    .put("schoolName", c.getString(12)).put("teacherName", c.getString(13))
+                    .put("durationMinutes", c.getInt(14)).put("totalMarks", c.getDouble(15))
             })
         return root.toString(2)
     }
@@ -490,6 +511,10 @@ class SahhehDatabase(context: Context) :
                     put("kind", x.optString("kind")); put("question_count", x.optInt("questionCount"))
                     put("option_count", x.optInt("optionCount")); put("is_omr", if (x.optBoolean("isOmr")) 1 else 0)
                     put("source_label", x.optString("sourceLabel")); put("version", x.optInt("version", 1))
+                    put("school_name", x.optString("schoolName"))
+                    put("teacher_name", x.optString("teacherName"))
+                    put("duration_minutes", x.optInt("durationMinutes"))
+                    put("total_marks", x.optDouble("totalMarks"))
                     put("updated_at", System.currentTimeMillis())
                 }
                 db.insertOrThrow("custom_templates", null, v); restored++
