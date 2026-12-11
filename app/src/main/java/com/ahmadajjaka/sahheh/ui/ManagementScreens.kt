@@ -274,15 +274,22 @@ fun ToolsScreen(database: SahhehDatabase) {
     }
     LaunchedEffect(aiModelInstalled, aiWorkMonitor) {
         if (aiModelInstalled) return@LaunchedEffect
+        var emptyWorkChecks = 0
         while (true) {
             val work = withContext(Dispatchers.IO) {
                 workManager.getWorkInfosForUniqueWork(LocalAiModelDownloadWorker.UNIQUE_WORK_NAME).get().firstOrNull()
             }
             if (work == null) {
+                emptyWorkChecks++
+                if (emptyWorkChecks < 6) {
+                    delay(1000)
+                    continue
+                }
                 aiBusy = false
                 aiDownloading = false
                 break
             }
+            emptyWorkChecks = 0
             aiDownloadedBytes = work.progress.getLong(LocalAiModelDownloadWorker.KEY_DOWNLOADED, 0L)
             aiTotalBytes = work.progress.getLong(LocalAiModelDownloadWorker.KEY_TOTAL, -1L)
             when (work.state) {
