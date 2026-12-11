@@ -104,7 +104,7 @@ object OmrPerspectiveRectifier {
         val destination = FloatArray(8)
         val outputScale = outputWidth / pageWidth
         for (i in 0 until 4) {
-            val markerIndex = when (i) { 0 -> 0; 1 -> 1; 2 -> 3; else -> 2 }
+            val markerIndex = OmrCornerMapping.markerIndex(i)
             val marker = markers.getJSONObject(markerIndex)
             val expectedX = (marker.getDouble("x") + marker.getDouble("size") / 2.0).toFloat()
             val expectedY = (marker.getDouble("y") + marker.getDouble("size") / 2.0).toFloat()
