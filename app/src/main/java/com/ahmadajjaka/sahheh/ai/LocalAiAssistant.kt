@@ -57,8 +57,8 @@ class LocalAiAssistant(private val context: Context) {
         require(prompt.isNotBlank()) { "اكتب سؤالاً أولاً." }
         val activeConversation = conversation ?: error("محرك الذكاء الاصطناعي غير مهيأ.")
         val answer = StringBuilder()
-        activeConversation.sendMessageAsync(prompt, extraContext = mapOf("enable_thinking" to false)).collect { message ->
-            if (message.finishReason == null) answer.append(message.text)
+        activeConversation.sendMessageStream(prompt, extraContext = mapOf("enable_thinking" to false)).collect { message ->
+            if (message.finishReason == null) answer.append(message.toString())
         }
         answer.toString().trim()
     }
