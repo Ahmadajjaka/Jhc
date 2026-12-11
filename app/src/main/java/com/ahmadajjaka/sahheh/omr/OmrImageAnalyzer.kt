@@ -14,9 +14,10 @@ data class OmrScanResult(
 )
 
 /**
- * Reads generated SAHHEH OMR layouts from a straight, tightly-cropped A4 image.
- * The four printed calibration squares are checked before reading bubbles. This
- * validates alignment; it does not perform perspective rectification.
+ * Reads generated SAHHEH OMR layouts from a photographed A4 sheet.
+ * Four printed corner markers are detected and used by OmrPerspectiveRectifier
+ * to estimate a projective transform before bubble sampling. Real-world camera
+ * accuracy still requires validation against a representative capture set.
  */
 object OmrImageAnalyzer {
     fun analyze(bitmap: Bitmap, layoutJson: String): OmrScanResult {
