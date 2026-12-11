@@ -292,7 +292,13 @@ private fun SahhehApp() {
                                         customGrade = template.grade
                                         customSubject = template.subject
                                         customDescription = template.description
-                                    }
+                                    },
+                                    onDelete = if (template.id.contains("-CUSTOM-")) {
+                                        {
+                                            database.deleteCustomTemplate(template.id)
+                                            customTemplates = database.customTemplates()
+                                        }
+                                    } else null
                                 )
                             }
                         }
@@ -357,7 +363,8 @@ private fun TemplateCard(
     template: TemplateDefinition,
     onPdf: () -> Unit,
     onJson: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    onDelete: (() -> Unit)? = null
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -381,6 +388,9 @@ private fun TemplateCard(
             Text(template.description, fontSize = 11.sp, color = Color(0xFF65736D), modifier = Modifier.padding(top = 10.dp, bottom = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onEdit) { Text("تخصيص") }
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) { Text("حذف") }
+                }
                 Button(onClick = onPdf, enabled = true, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text("حفظ PDF", modifier = Modifier.padding(start = 5.dp), fontSize = 12.sp)
