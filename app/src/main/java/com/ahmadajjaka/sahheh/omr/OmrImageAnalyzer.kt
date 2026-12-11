@@ -15,8 +15,8 @@ data class OmrScanResult(
 
 /**
  * Reads generated SAHHEH OMR layouts from a straight, tightly-cropped A4 image.
- * Perspective correction and camera calibration are intentionally not guessed:
- * the caller must provide a correctly aligned page.
+ * The four printed calibration squares are checked before reading bubbles. This
+ * validates alignment; it does not perform perspective rectification.
  */
 object OmrImageAnalyzer {
     fun analyze(bitmap: Bitmap, layoutJson: String): OmrScanResult {
@@ -31,6 +31,7 @@ object OmrImageAnalyzer {
             "نسبة أبعاد الصورة لا تطابق قالب A4. لن نعطي نتيجة قد تكون خاطئة؛ قصّ الصفحة كاملة دون ميل أو منظور ثم أعد المحاولة."
         }
         val warnings = mutableListOf<String>()
+        validateCalibrationMarkers(bitmap, layout, pageWidth, pageHeight)
         val sx = bitmap.width / pageWidth
         val sy = bitmap.height / pageHeight
         val questions = layout.getJSONArray("questions")
@@ -85,6 +86,40 @@ object OmrImageAnalyzer {
             warnings += "توجد إجابات ملتبسة؛ راجعها يدوياً قبل اعتماد النتيجة."
         }
         return OmrScanResult(results, warnings, bitmap.width, bitmap.height)
+    }
+
+    /**
+     * Rejects pages whose four printed corner markers are missing, cropped, or
+     * too distorted for the generated coordinate map. Sampling the inner area
+     * avoids counting antialiased marker edges as valid ink.
+     */
+    private fun validateCalibrationMarkers(
+        bitmap: Bitmap,
+        layout: JSONObject,
+        pageWidth: Float,
+        pageHeight: Float
+    ) {
+        val markers = layout.optJSONArray("calibrationMarkers")
+            ?: throw IllegalArgumentException("قالب OMR لا يحتوي بيانات علامات المعايرة.")
+        require(markers.length() == 4) {
+            "قالب OMR لا يحتوي علامات المعايرة الأربع المطلوبة."
+        }
+        val sx = bitmap.width / pageWidth
+        val sy = bitmap.height / pageHeight
+        for (index in 0 until markers.length()) {
+            val marker = markers.getJSONObject(index)
+            val left = marker.getDouble("x").toFloat()
+            val top = marker.getDouble("y").toFloat()
+            val size = marker.getDouble("size").toFloat()
+            require(size > 0f)
+            val centerX = (left + size / 2f) * sx
+            val centerY = (top + size / 2f) * sy
+            val half = size * min(sx, sy) * 0.22f
+            val darkness = darkPixelRatio(bitmap, centerX, centerY, half)
+            require(darkness >= 0.72) {
+                "تعذر التحقق من علامة المعايرة رقم ${index + 1}. تأكد من ظهور زوايا الورقة الأربع كاملة، ثم صوّرها بشكل مستقيم."
+            }
+        }
     }
 
     private fun darkPixelRatio(bitmap: Bitmap, cx: Float, cy: Float, radius: Float): Double {
