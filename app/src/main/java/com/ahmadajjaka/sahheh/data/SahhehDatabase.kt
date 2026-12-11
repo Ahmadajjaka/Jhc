@@ -171,6 +171,9 @@ class SahhehDatabase(context: Context) :
     /** Stores a user-customized template locally so it remains in the library after restart. */
     fun saveCustomTemplate(template: TemplateDefinition) {
         require(template.id.isNotBlank() && template.title.isNotBlank())
+        require(template.durationMinutes >= 0 && template.totalMarks >= 0.0 && template.totalMarks.isFinite()) {
+            "بيانات مدة الامتحان وعلامته غير صالحة"
+        }
         val values = ContentValues().apply {
             put("id", template.id); put("title", template.title)
             put("description", template.description); put("stage", template.stage)
