@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
  * Owns one LiteRT-LM engine and conversation on a single dedicated thread.
  * All native lifecycle and generation calls are serialized on that thread.
  */
-class LocalAiAssistant(context: Context) {
+class LocalAiAssistant(private val context: Context) {
     private val modelManager = LocalAiModelManager(context.applicationContext)
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "sahheh-local-ai").apply { isDaemon = true }
@@ -57,7 +57,7 @@ class LocalAiAssistant(context: Context) {
         require(prompt.isNotBlank()) { "اكتب سؤالاً أولاً." }
         val activeConversation = conversation ?: error("محرك الذكاء الاصطناعي غير مهيأ.")
         val answer = StringBuilder()
-        activeConversation.sendMessageStream(prompt, extraContext = mapOf("enable_thinking" to false)).collect { message ->
+        activeConversation.sendMessageAsync(prompt, extraContext = mapOf("enable_thinking" to false)).collect { message ->
             if (message.finishReason == null) answer.append(message.text)
         }
         answer.toString().trim()
