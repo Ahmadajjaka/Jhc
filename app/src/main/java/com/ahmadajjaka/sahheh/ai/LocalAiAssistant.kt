@@ -7,6 +7,7 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.collect
@@ -48,6 +49,11 @@ class LocalAiAssistant(private val context: Context) {
                             "أجب بالعربية الواضحة ما لم يطلب المستخدم الإنجليزية. " +
                             "ساعد في إعداد الأسئلة، شرح الدروس، بناء سلالم التصحيح، " +
                             "وتحليل نتائج الطلاب. لا تخترع مصادر رسمية أو إجابات غير مؤكدة."
+                    ),
+                    maxOutputToken = 512,
+                    thinkingConfig = ThinkingConfig(
+                        enableThinking = false,
+                        thinkingTokenBudget = 0
                     )
                 )
             )
@@ -69,7 +75,7 @@ class LocalAiAssistant(private val context: Context) {
         val answer = StringBuilder()
         activeConversation.sendMessageAsync(
             prompt.trim(),
-            extraContext = mapOf("enable_thinking" to false)
+            extraContext = emptyMap<String, Any>()
         ).collect { message ->
             answer.append(message.toString())
         }
