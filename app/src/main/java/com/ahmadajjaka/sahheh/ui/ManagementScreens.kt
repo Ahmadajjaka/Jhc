@@ -1,5 +1,7 @@
 package com.ahmadajjaka.sahheh.ui
 
+import android.Manifest
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.Context
@@ -35,6 +37,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.NetworkType
+import com.ahmadajjaka.sahheh.ai.LocalAiModelDownloadWorker
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -242,7 +254,11 @@ fun ToolsScreen(database: SahhehDatabase) {
     val scope = rememberCoroutineScope()
     val ocrManager = remember { OcrModelManager(context) }
     val aiModelManager = remember { LocalAiModelManager(context) }
+    val workManager = remember { WorkManager.getInstance(context) }
     val aiAssistant = remember { LocalAiAssistant(context) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
     var aiModelInstalled by remember { mutableStateOf(false) }
     var aiPrompt by remember { mutableStateOf("") }
     var aiAnswer by remember { mutableStateOf("") }
@@ -252,8 +268,51 @@ fun ToolsScreen(database: SahhehDatabase) {
     var aiTotalBytes by remember { mutableStateOf(-1L) }
     var aiStatus by remember { mutableStateOf("مساعد محلي اختياري؛ يحتاج تنزيل النموذج أول مرة.") }
     var aiInitialized by remember { mutableStateOf(false) }
+    var aiWorkMonitor by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         aiModelInstalled = withContext(Dispatchers.IO) { aiModelManager.isInstalled() }
+    }
+    LaunchedEffect(aiModelInstalled, aiWorkMonitor) {
+        if (aiModelInstalled) return@LaunchedEffect
+        while (true) {
+            val work = withContext(Dispatchers.IO) {
+                workManager.getWorkInfosForUniqueWork(LocalAiModelDownloadWorker.UNIQUE_WORK_NAME).get().firstOrNull()
+            }
+            if (work == null) {
+                aiBusy = false
+                aiDownloading = false
+                break
+            }
+            aiDownloadedBytes = work.progress.getLong(LocalAiModelDownloadWorker.KEY_DOWNLOADED, 0L)
+            aiTotalBytes = work.progress.getLong(LocalAiModelDownloadWorker.KEY_TOTAL, -1L)
+            when (work.state) {
+                WorkInfo.State.SUCCEEDED -> {
+                    aiModelInstalled = withContext(Dispatchers.IO) { aiModelManager.isInstalled() }
+                    aiBusy = false
+                    aiDownloading = false
+                    aiStatus = if (aiModelInstalled) "اكتمل تنزيل النموذج والتحقق من سلامته." else "انتهت المهمة لكن لم يكتمل تثبيت النموذج؛ أعد المحاولة."
+                    break
+                }
+                WorkInfo.State.FAILED -> {
+                    aiBusy = false
+                    aiDownloading = false
+                    aiStatus = "فشل التنزيل: ${work.outputData.getString(LocalAiModelDownloadWorker.KEY_ERROR) ?: "حدث خطأ غير معروف"}"
+                    break
+                }
+                WorkInfo.State.CANCELLED -> {
+                    aiBusy = false
+                    aiDownloading = false
+                    aiStatus = "توقف التنزيل؛ الملف الجزئي محفوظ ويمكن استئنافه."
+                    break
+                }
+                WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
+                    aiBusy = true
+                    aiDownloading = true
+                    aiStatus = if (work.state == WorkInfo.State.RUNNING) "التنزيل مستمر في الخلفية؛ يمكنك مغادرة التطبيق." else "التنزيل بانتظار اتصال بالإنترنت وسيبدأ تلقائياً."
+                }
+            }
+            delay(1000)
+        }
     }
     DisposableEffect(aiAssistant) {
         onDispose { kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { runCatching { aiAssistant.release() } } }
@@ -392,43 +451,29 @@ fun ToolsScreen(database: SahhehDatabase) {
                     Button(
                         enabled = !aiBusy,
                         onClick = {
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            val request = OneTimeWorkRequestBuilder<LocalAiModelDownloadWorker>()
+                                .setConstraints(
+                                    Constraints.Builder()
+                                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                                        .build()
+                                )
+                                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                                .build()
+                            workManager.enqueueUniqueWork(
+                                LocalAiModelDownloadWorker.UNIQUE_WORK_NAME,
+                                ExistingWorkPolicy.KEEP,
+                                request
+                            )
                             aiBusy = true
                             aiDownloading = true
-                            aiDownloadedBytes = 0L
-                            aiTotalBytes = -1L
-                            aiStatus = "جارٍ تنزيل النموذج (حوالي 614 MB). أبقِ شاشة الأدوات مفتوحة حتى يكتمل التنزيل؛ يمكنك إعادة المحاولة لاحقاً وسيُستأنف التنزيل إذا دعم الخادم ذلك."
-                            scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        var lastUiUpdate = 0L
-                                        aiModelManager.install { downloaded, total ->
-                                            // The installer runs on Dispatchers.IO; publish Compose state on the UI scope
-                                            // and limit updates to roughly one per MiB to avoid flooding recompositions.
-                                            if (downloaded - lastUiUpdate >= 1024L * 1024L ||
-                                                (total > 0L && downloaded >= total)
-                                            ) {
-                                                lastUiUpdate = downloaded
-                                                scope.launch {
-                                                    aiDownloadedBytes = downloaded
-                                                    aiTotalBytes = total
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                aiBusy = false
-                                aiDownloading = false
-                                result.fold(
-                                    onSuccess = {
-                                        aiModelInstalled = true
-                                        aiStatus = "تم تنزيل النموذج والتحقق من SHA-256 بنجاح."
-                                    },
-                                    onFailure = { aiStatus = "فشل تنزيل النموذج: ${it.message}. يمكن إعادة المحاولة وسيُستأنف التنزيل إذا دعم الخادم ذلك." }
-                                )
-                            }
+                            aiStatus = "بدأ تنزيل النموذج في الخلفية. يمكنك الخروج من التطبيق؛ سيظهر تقدم التنزيل في الإشعارات."
+                            aiWorkMonitor++
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("تنزيل نموذج الذكاء الاصطناعي") }
+                    ) { Text("تنزيل النموذج في الخلفية") }
                 } else {
                     Text("النموذج مثبت وتم التحقق من بصمته.", color = Green)
                     OutlinedTextField(
