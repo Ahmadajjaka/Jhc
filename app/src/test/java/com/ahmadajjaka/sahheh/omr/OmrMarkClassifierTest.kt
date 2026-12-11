@@ -27,7 +27,7 @@ class OmrMarkClassifierTest {
             3, listOf("A" to 0.29, "B" to 0.12, "C" to 0.08, "D" to 0.04)
         )
         val close = OmrMarkClassifier.classify(
-            4, listOf("A" to 0.43, "B" to 0.35, "C" to 0.08, "D" to 0.04)
+            4, listOf("A" to 0.43, "B" to 0.32, "C" to 0.08, "D" to 0.04)
         )
         assertEquals(MarkState.UNCERTAIN, faint.state)
         assertEquals(MarkState.UNCERTAIN, close.state)
