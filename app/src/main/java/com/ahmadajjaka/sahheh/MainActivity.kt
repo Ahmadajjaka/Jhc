@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -184,12 +185,23 @@ private fun SahhehApp() {
                 },
                 bottomBar = {
                     Row(
-                        modifier = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 4.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf("library" to "المكتبة", "students" to "الطلاب", "exams" to "الامتحانات", "scan" to "التصحيح", "reports" to "التقارير", "backup" to "النسخ", "tools" to "الأدوات").forEach { (tab, label) ->
                             TextButton(onClick = { selectedTab = tab }) {
-                                Text(label, color = if (selectedTab == tab) Emerald else Color.Gray, fontSize = 11.sp)
+                                Text(
+                                    label,
+                                    color = if (selectedTab == tab) Emerald else Color.Gray,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
