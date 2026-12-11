@@ -104,18 +104,14 @@ class OcrModelManager(context: Context) {
         }
     }
 
-    private fun gitBlobSha1(file: File): String {
+    private fun gitBlobSha1(file: File): String = OcrModelIntegrity.gitBlobSha1(file.readBytes())
+}
+
+internal object OcrModelIntegrity {
+    fun gitBlobSha1(bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-1")
-        val header = "blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8)
-        digest.update(header)
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
+        digest.update("blob ${bytes.size}\u0000".toByteArray(Charsets.UTF_8))
+        digest.update(bytes)
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }
