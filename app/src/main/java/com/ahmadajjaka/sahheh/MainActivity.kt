@@ -87,6 +87,8 @@ class MainActivity : ComponentActivity() {
 private fun SahhehApp() {
     val context = LocalContext.current
     val database = remember { SahhehDatabase(context) }
+    var customTemplates by remember { mutableStateOf(database.customTemplates()) }
+    val allTemplates = remember(customTemplates) { TemplateCatalog.all + customTemplates }
     var selectedTab by remember { mutableStateOf("library") }
     val generator = remember { PdfTemplateGenerator(context) }
     var ready by remember { mutableStateOf(false) }
@@ -134,7 +136,7 @@ private fun SahhehApp() {
     }
 
     val visible = remember(query, selectedFilter, selectedStage) {
-        TemplateCatalog.all.filter { template ->
+        allTemplates.filter { template ->
             val matchesQuery = query.isBlank() ||
                 template.title.contains(query, ignoreCase = true) ||
                 template.id.contains(query, ignoreCase = true) ||
@@ -328,6 +330,8 @@ private fun SahhehApp() {
                                 subject = customSubject.trim(), description = customDescription.trim(),
                                 version = original.version + 1
                             )
+                            database.saveCustomTemplate(customized)
+                            customTemplates = database.customTemplates()
                             val file = generator.generate(customized)
                             selectedForExport = file
                             editingTemplate = null
