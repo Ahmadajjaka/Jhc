@@ -122,7 +122,9 @@ class SahhehDatabase(context: Context) :
         if (oldVersion < 3) {
             createCustomTemplatesTable(db)
         }
-        if (oldVersion < 4) {
+        // Version 2 and older create the current table shape above; only
+        // version 3 already has the table but lacks the four metadata columns.
+        if (oldVersion == 3) {
             addCustomTemplateMetadataColumns(db)
         }
     }
