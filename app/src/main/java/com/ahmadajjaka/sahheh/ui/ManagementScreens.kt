@@ -71,11 +71,19 @@ fun ExamsScreen(database: SahhehDatabase) {
     var subject by remember { mutableStateOf("") }
     var grade by remember { mutableStateOf("") }
     var total by remember { mutableStateOf("100") }
+    var questionNumber by remember { mutableStateOf("1") }
+    var correctAnswer by remember { mutableStateOf("A") }
+    var questionMark by remember { mutableStateOf("1") }
+    var selectedExamId by remember { mutableStateOf<Long?>(null) }
     var refresh by remember { mutableStateOf(0) }
     val exams = remember(refresh) { database.exams() }
+    val selectedExam = exams.firstOrNull { it.id == selectedExamId }
+    val answerKeys = remember(selectedExamId, refresh) {
+        selectedExamId?.let(database::answerKeys).orEmpty()
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("إدارة الامتحانات", color = Green)
+        Text("إدارة الامتحانات ومفاتيح الإجابة", color = Green)
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("اسم الامتحان") }, singleLine = true)
         OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("المادة") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -85,18 +93,52 @@ fun ExamsScreen(database: SahhehDatabase) {
         Button(onClick = {
             val marks = total.toDoubleOrNull()
             if (title.isNotBlank() && marks != null && marks > 0) {
-                database.addExam(title, subject, grade, "", marks)
+                selectedExamId = database.addExam(title, subject, grade, "", marks)
                 title = ""; subject = ""; refresh++
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء امتحان") }
+
         Text("الامتحانات المحفوظة: ${exams.size}")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(
+            modifier = Modifier.weight(if (selectedExam == null) 1f else 0.65f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             items(exams, key = { it.id }) { exam ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(exam.title, color = Green)
                         Text("${exam.subject} • ${exam.grade} • العلامة الكلية: ${exam.totalMarks}")
+                        Button(onClick = { selectedExamId = exam.id }) {
+                            Text(if (selectedExamId == exam.id) "مفتاح الإجابة محدد" else "إدارة مفتاح الإجابة")
+                        }
                     }
+                }
+            }
+        }
+
+        if (selectedExam != null) {
+            Text("مفتاح الإجابة: ${selectedExam.title}", color = Green)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(questionNumber, { questionNumber = it.filter(Char::isDigit) },
+                    Modifier.weight(1f), label = { Text("رقم السؤال") }, singleLine = true)
+                OutlinedTextField(correctAnswer, { correctAnswer = it.uppercase().take(2) },
+                    Modifier.weight(1f), label = { Text("الإجابة الصحيحة") }, singleLine = true)
+                OutlinedTextField(questionMark, { questionMark = it }, Modifier.weight(1f),
+                    label = { Text("العلامة") }, singleLine = true)
+            }
+            Button(onClick = {
+                val number = questionNumber.toIntOrNull()
+                val mark = questionMark.toDoubleOrNull()
+                if (number != null && number > 0 && correctAnswer.isNotBlank() && mark != null && mark > 0) {
+                    database.saveAnswerKey(selectedExam.id, number, correctAnswer, mark)
+                    refresh++
+                    questionNumber = ((number + 1)).toString()
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("حفظ إجابة السؤال") }
+            Text("الأسئلة المحفوظة: ${answerKeys.size}")
+            LazyColumn(modifier = Modifier.weight(0.55f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(answerKeys, key = { it.first }) { entry ->
+                    Text("السؤال ${entry.first}: ${entry.second.first} — ${entry.second.second} علامة")
                 }
             }
         }
