@@ -36,7 +36,7 @@ object ExamPdfReport {
                         typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
                     }
                 fun text(value: String, x: Float, y: Float, p: Paint) {
-                    val rtl = value.any { it in '\u0600'..'\u06FF' }
+                    val rtl = value.any { it.code in 0x0600..0x06FF }
                     canvas.drawTextRun(value, 0, value.length, 0, value.length, x, y, rtl, p)
                 }
                 if (pageIndex == 0) {
