@@ -14,12 +14,14 @@ class AiModelIntegrityTest {
     @Test fun parsesValidPartialContentRange() {
         assertEquals(1024L, AiModelIntegrity.contentRangeStart("bytes 1024-2047/8192"))
         assertEquals(0L, AiModelIntegrity.contentRangeStart("bytes 0-99/*"))
+        assertEquals(1024L, AiModelIntegrity.contentRangeStart("bytes 1024-2047/2048"))
     }
 
     @Test fun rejectsInvalidPartialContentRanges() {
         assertEquals(null, AiModelIntegrity.contentRangeStart(null))
-        assertEquals(null, AiModelIntegrity.contentRangeStart("bytes 1024-2047/2048"))
+        assertEquals(null, AiModelIntegrity.contentRangeStart("bytes 1024-2047/2047"))
         assertEquals(null, AiModelIntegrity.contentRangeStart("bytes 2048-1024/8192"))
+        assertEquals(null, AiModelIntegrity.contentRangeStart("bytes 1024-2047/2040"))
         assertEquals(null, AiModelIntegrity.contentRangeStart("garbage"))
     }
 
