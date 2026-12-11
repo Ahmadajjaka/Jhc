@@ -7,6 +7,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 
 object SahhehAiModel {
     const val FILE_NAME = "Qwen3-0.6B.litertlm"
@@ -26,7 +27,10 @@ class LocalAiModelManager(context: Context) {
         modelFile.isFile && modelFile.length() > 500L * 1024L * 1024L &&
             sha256(modelFile) == SahhehAiModel.SHA256
 
-    fun install(onProgress: (Long, Long) -> Unit = { _, _ -> }) {
+    fun install(
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+        shouldStop: () -> Boolean = { false }
+    ) {
         if (isInstalled()) return
         check(directory.mkdirs() || directory.isDirectory) { "تعذر إنشاء مجلد النموذج المحلي" }
 
@@ -81,6 +85,7 @@ class LocalAiModelManager(context: Context) {
                     val buffer = ByteArray(256 * 1024)
                     var current = alreadyDownloaded
                     while (true) {
+                        if (shouldStop()) throw CancellationException("تم إيقاف مهمة التنزيل مؤقتاً؛ سيُستأنف من آخر جزء محفوظ.")
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
