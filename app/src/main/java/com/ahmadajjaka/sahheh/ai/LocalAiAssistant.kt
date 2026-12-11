@@ -7,23 +7,22 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
-import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
-import java.io.Closeable
 import java.util.concurrent.Executors
 
 /**
  * Owns one LiteRT-LM engine and conversation on a single dedicated thread.
  * All native lifecycle and generation calls are serialized on that thread.
  */
-class LocalAiAssistant(context: Context) : Closeable {
+class LocalAiAssistant(context: Context) {
     private val modelManager = LocalAiModelManager(context.applicationContext)
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "sahheh-local-ai").apply { isDaemon = true }
     }
-    private val dispatcher: CoroutineDispatcher = executor.asCoroutineDispatcher()
+    private val dispatcher: ExecutorCoroutineDispatcher = executor.asCoroutineDispatcher()
     private var engine: Engine? = null
     private var conversation: Conversation? = null
     private var released = false
@@ -73,11 +72,7 @@ class LocalAiAssistant(context: Context) : Closeable {
             engine = null
             released = true
         }
-        (dispatcher as? kotlinx.coroutines.ExecutorCoroutineDispatcher)?.close()
+        dispatcher.close()
     }
 
-    override fun close() {
-        // Native objects are released through the suspend release() method.
-        // Never block the UI thread waiting for model shutdown.
-    }
 }
