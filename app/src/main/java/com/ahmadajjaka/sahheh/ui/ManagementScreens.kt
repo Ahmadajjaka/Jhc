@@ -2,6 +2,9 @@ package com.ahmadajjaka.sahheh.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
@@ -266,6 +269,28 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
     var scan by remember { mutableStateOf<com.ahmadajjaka.sahheh.omr.OmrScanResult?>(null) }
     var summary by remember { mutableStateOf<com.ahmadajjaka.sahheh.omr.GradingSummary?>(null) }
     var saved by remember { mutableStateOf(false) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val uri = cameraUri
+        if (success && uri != null) {
+            val decoded = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val sample = if (bounds.outWidth > 3200 || bounds.outHeight > 4500) 2 else 1
+                    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.decodeStream(input, null, options)
+                }
+            }.getOrNull()
+            bitmap = decoded
+            scan = null
+            summary = null
+            saved = false
+            status = if (decoded == null) "تعذّر تحميل صورة الكاميرا." else "تم التقاط الورقة. تأكد أن الصفحة كاملة ومستقيمة ثم حلّلها."
+        } else {
+            status = "تم إلغاء التصوير."
+        }
+    }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val decoded = runCatching {
@@ -290,6 +315,18 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
             label = { Text("رقم الطالب (اختياري)") }, singleLine = true)
         Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
             Text(if (bitmap == null) "اختيار صورة الورقة" else "تغيير صورة الورقة")
+        }
+        Button(onClick = {
+            runCatching {
+                val dir = File(context.cacheDir, "omr_capture").apply { mkdirs() }
+                val photo = File.createTempFile("sahheh_omr_", ".jpg", dir)
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photo)
+            }.onSuccess { uri ->
+                cameraUri = uri
+                cameraCapture.launch(uri)
+            }.onFailure { status = "تعذّر فتح الكاميرا: ${it.message}" }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text("تصوير ورقة OMR بالكاميرا")
         }
         Button(
             onClick = {
