@@ -1,5 +1,10 @@
 package com.ahmadajjaka.sahheh.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.ahmadajjaka.sahheh.data.SahhehDatabase
+import com.ahmadajjaka.sahheh.data.PdfTemplateGenerator
+import com.ahmadajjaka.sahheh.data.TemplateCatalog
+import com.ahmadajjaka.sahheh.omr.AnswerGrader
+import com.ahmadajjaka.sahheh.omr.OmrImageAnalyzer
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Green = Color(0xFF145B46)
 
@@ -208,6 +219,124 @@ fun ReportsScreen(database: SahhehDatabase) {
         }
         if (report.gradedCount == 0) {
             Text("لا توجد نتائج مصححة بعد. ستظهر الإحصاءات بعد تسجيل نتائج الامتحانات.", color = Color.Gray)
+        }
+    }
+}
+
+@Composable
+fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) {
+    val context = LocalContext.current
+    var templateId by remember { mutableStateOf("OMR-20-4-V1") }
+    var examIdText by remember { mutableStateOf("") }
+    var studentIdText by remember { mutableStateOf("") }
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var status by remember { mutableStateOf("اختر صورة لورقة OMR مصوّرة بشكل مستقيم وكامل.") }
+    var scan by remember { mutableStateOf<com.ahmadajjaka.sahheh.omr.OmrScanResult?>(null) }
+    var summary by remember { mutableStateOf<com.ahmadajjaka.sahheh.omr.GradingSummary?>(null) }
+    var saved by remember { mutableStateOf(false) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val decoded = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+            bitmap = decoded
+            scan = null
+            summary = null
+            saved = false
+            status = if (decoded == null) "تعذّر فتح الصورة." else "تم تحميل الصورة؛ اضغط تحليل الورقة."
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("تصحيح ورقة OMR", color = Green)
+        Text("المعالجة محلية على الجهاز. يجب أن تكون الورقة كاملة، مقصوصة على حدود A4، ومن دون ميل أو منظور.")
+        OutlinedTextField(templateId, { templateId = it.trim() }, Modifier.fillMaxWidth(),
+            label = { Text("معرّف قالب OMR") }, singleLine = true)
+        OutlinedTextField(examIdText, { examIdText = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(),
+            label = { Text("رقم الامتحان المحفوظ") }, singleLine = true)
+        OutlinedTextField(studentIdText, { studentIdText = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(),
+            label = { Text("رقم الطالب (اختياري)") }, singleLine = true)
+        Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (bitmap == null) "اختيار صورة الورقة" else "تغيير صورة الورقة")
+        }
+        Button(
+            onClick = {
+                val template = TemplateCatalog.all.firstOrNull { it.id == templateId && it.isOmr }
+                val image = bitmap
+                if (template == null || image == null) {
+                    status = "تحقق من معرّف القالب واختر صورة أولاً."
+                } else {
+                    runCatching {
+                        val layoutFile = generator.layoutFileFor(template)
+                        if (!layoutFile.exists()) generator.generate(template)
+                        OmrImageAnalyzer.analyze(image, layoutFile.readText())
+                    }.onSuccess {
+                        scan = it
+                        summary = null
+                        saved = false
+                        status = "اكتمل تحليل ${it.answers.size} سؤالاً. راجع الحالات الملتبسة قبل الحفظ."
+                    }.onFailure {
+                        status = "تعذّر تحليل الورقة: ${it.message ?: "خطأ غير معروف"}"
+                    }
+                }
+            },
+            enabled = bitmap != null,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("تحليل الدوائر محلياً") }
+        Text(status, color = Green)
+        scan?.let { result ->
+            Text("الأبعاد: ${result.imageWidth} × ${result.imageHeight}")
+            result.warnings.forEach { Text(it, color = Color(0xFF9A5A18)) }
+            Text("مكتشفة: ${result.answers.count { a -> a.state == com.ahmadajjaka.sahheh.omr.MarkState.SINGLE }} • فارغة: ${result.answers.count { a -> a.state == com.ahmadajjaka.sahheh.omr.MarkState.EMPTY }} • متعددة/ملتبسة: ${result.answers.count { a -> a.state == com.ahmadajjaka.sahheh.omr.MarkState.MULTIPLE || a.state == com.ahmadajjaka.sahheh.omr.MarkState.UNCERTAIN }}")
+            Button(onClick = {
+                val id = examIdText.toLongOrNull()
+                val key = id?.let(database::answerKey).orEmpty()
+                if (id == null || key.isEmpty()) {
+                    status = "أدخل رقم امتحان لديه مفتاح إجابة محفوظ."
+                } else {
+                    val graded = AnswerGrader.grade(key, result.answers)
+                    summary = graded
+                    saved = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("مطابقة مع مفتاح الإجابة") }
+        }
+        summary?.let { graded ->
+            Text("النتيجة: ${"%.2f".format(graded.earnedMarks)} / ${"%.2f".format(graded.possibleMarks)}", color = Green)
+            Text("صحيح: ${graded.correctCount} • خطأ: ${graded.wrongCount} • فارغ: ${graded.blankCount} • مراجعة: ${graded.reviewCount}")
+            Button(onClick = {
+                val examId = examIdText.toLongOrNull()
+                if (examId != null && !saved) {
+                    val answersJson = JSONArray().apply {
+                        graded.questions.forEach { q ->
+                            put(JSONObject().put("question", q.questionNumber)
+                                .put("detected", q.detected ?: JSONObject.NULL)
+                                .put("expected", q.expected)
+                                .put("earned", q.earned)
+                                .put("possible", q.possible)
+                                .put("review", q.needsReview))
+                        }
+                    }.toString()
+                    runCatching {
+                        database.saveGradingResult(
+                            examId, studentIdText.toLongOrNull(), answersJson,
+                            graded.earnedMarks, graded.possibleMarks, graded.reviewCount
+                        )
+                    }.onSuccess {
+                        saved = true
+                        status = "تم حفظ نتيجة التصحيح محلياً."
+                    }.onFailure {
+                        status = "لم يتم حفظ النتيجة: ${it.message}"
+                    }
+                }
+            }, enabled = !saved, modifier = Modifier.fillMaxWidth()) {
+                Text(if (saved) "تم حفظ النتيجة" else "حفظ النتيجة في السجل")
+            }
+            LazyColumn(modifier = Modifier.weight(0.7f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(graded.questions, key = { it.questionNumber }) { q ->
+                    Text("س${q.questionNumber}: المكتشف ${q.detected ?: "—"} • الصحيح ${q.expected} • ${q.earned}/${q.possible}" +
+                        if (q.needsReview) " • يحتاج مراجعة" else "")
+                }
+            }
         }
     }
 }
