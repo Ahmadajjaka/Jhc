@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class StudentRecord(
     val id: Long,
@@ -38,6 +40,11 @@ data class ExamRecord(
  */
 class SahhehDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, "sahheh_local.db", null, 1) {
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -203,6 +210,115 @@ class SahhehDatabase(context: Context) :
             put("created_at", System.currentTimeMillis())
         }
         return writableDatabase.insertOrThrow("grading_results", null, values)
+    }
+
+    /** Exports every locally stored record as a versioned JSON backup. */
+    fun exportBackupJson(): String {
+        val db = readableDatabase
+        fun rows(sql: String, mapper: (android.database.Cursor) -> JSONObject): JSONArray {
+            val array = JSONArray()
+            db.rawQuery(sql, null).use { cursor ->
+                while (cursor.moveToNext()) array.put(mapper(cursor))
+            }
+            return array
+        }
+        val root = JSONObject()
+            .put("app", "SAHHEH")
+            .put("backupVersion", 1)
+            .put("createdAt", System.currentTimeMillis())
+            .put("students", rows("SELECT id,full_name,grade,section,guardian_phone,notes,created_at FROM students") { c ->
+                JSONObject().put("id", c.getLong(0)).put("fullName", c.getString(1))
+                    .put("grade", c.getString(2)).put("section", c.getString(3))
+                    .put("guardianPhone", c.getString(4)).put("notes", c.getString(5))
+                    .put("createdAt", c.getLong(6))
+            })
+            .put("exams", rows("SELECT id,title,subject,grade,exam_date,total_marks,created_at FROM exams") { c ->
+                JSONObject().put("id", c.getLong(0)).put("title", c.getString(1))
+                    .put("subject", c.getString(2)).put("grade", c.getString(3))
+                    .put("examDate", c.getString(4)).put("totalMarks", c.getDouble(5))
+                    .put("createdAt", c.getLong(6))
+            })
+            .put("answerKeys", rows("SELECT id,exam_id,question_number,correct_answer,mark FROM answer_keys") { c ->
+                JSONObject().put("id", c.getLong(0)).put("examId", c.getLong(1))
+                    .put("questionNumber", c.getInt(2)).put("correctAnswer", c.getString(3))
+                    .put("mark", c.getDouble(4))
+            })
+            .put("gradingResults", rows("SELECT id,exam_id,student_id,answers_json,earned_marks,possible_marks,review_required,created_at FROM grading_results") { c ->
+                JSONObject().put("id", c.getLong(0)).put("examId", c.getLong(1))
+                    .put("studentId", if (c.isNull(2)) JSONObject.NULL else c.getLong(2))
+                    .put("answersJson", c.getString(3)).put("earnedMarks", c.getDouble(4))
+                    .put("possibleMarks", c.getDouble(5)).put("reviewRequired", c.getInt(6))
+                    .put("createdAt", c.getLong(7))
+            })
+        return root.toString(2)
+    }
+
+    /**
+     * Replaces local records only after validating the backup envelope.
+     * Import is transactional: any invalid row rolls the entire restore back.
+     */
+    fun restoreBackupJson(json: String): Int {
+        val root = JSONObject(json)
+        require(root.optString("app") == "SAHHEH") { "ملف النسخة الاحتياطية غير تابع لتطبيق صحّح" }
+        require(root.optInt("backupVersion", -1) == 1) { "إصدار النسخة الاحتياطية غير مدعوم" }
+        val students = root.getJSONArray("students")
+        val exams = root.getJSONArray("exams")
+        val keys = root.getJSONArray("answerKeys")
+        val results = root.getJSONArray("gradingResults")
+        val db = writableDatabase
+        var restored = 0
+        db.beginTransaction()
+        try {
+            db.delete("grading_results", null, null)
+            db.delete("answer_keys", null, null)
+            db.delete("exams", null, null)
+            db.delete("students", null, null)
+
+            for (i in 0 until students.length()) {
+                val x = students.getJSONObject(i)
+                val v = ContentValues().apply {
+                    put("id", x.getLong("id")); put("full_name", x.getString("fullName"))
+                    put("grade", x.optString("grade")); put("section", x.optString("section"))
+                    put("guardian_phone", x.optString("guardianPhone")); put("notes", x.optString("notes"))
+                    put("created_at", x.optLong("createdAt"))
+                }
+                db.insertOrThrow("students", null, v); restored++
+            }
+            for (i in 0 until exams.length()) {
+                val x = exams.getJSONObject(i)
+                val v = ContentValues().apply {
+                    put("id", x.getLong("id")); put("title", x.getString("title"))
+                    put("subject", x.optString("subject")); put("grade", x.optString("grade"))
+                    put("exam_date", x.optString("examDate")); put("total_marks", x.getDouble("totalMarks"))
+                    put("created_at", x.optLong("createdAt"))
+                }
+                db.insertOrThrow("exams", null, v); restored++
+            }
+            for (i in 0 until keys.length()) {
+                val x = keys.getJSONObject(i)
+                val v = ContentValues().apply {
+                    put("id", x.getLong("id")); put("exam_id", x.getLong("examId"))
+                    put("question_number", x.getInt("questionNumber"))
+                    put("correct_answer", x.getString("correctAnswer")); put("mark", x.getDouble("mark"))
+                }
+                db.insertOrThrow("answer_keys", null, v); restored++
+            }
+            for (i in 0 until results.length()) {
+                val x = results.getJSONObject(i)
+                val v = ContentValues().apply {
+                    put("id", x.getLong("id")); put("exam_id", x.getLong("examId"))
+                    if (x.isNull("studentId")) putNull("student_id") else put("student_id", x.getLong("studentId"))
+                    put("answers_json", x.getString("answersJson")); put("earned_marks", x.getDouble("earnedMarks"))
+                    put("possible_marks", x.getDouble("possibleMarks")); put("review_required", x.getInt("reviewRequired"))
+                    put("created_at", x.optLong("createdAt"))
+                }
+                db.insertOrThrow("grading_results", null, v); restored++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return restored
     }
 
     fun answerKeys(examId: Long): List<Pair<Int, Pair<String, Double>>> {
