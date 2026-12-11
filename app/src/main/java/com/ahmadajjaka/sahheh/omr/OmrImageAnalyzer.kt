@@ -37,15 +37,14 @@ object OmrImageAnalyzer {
             uniqueLabels.all { it.matches(Regex("[A-E]")) }) {
             "تسميات خيارات الإجابة في ملف التخطيط غير صالحة."
         }
-        val expectedRatio = pageWidth / pageHeight
-        val actualRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
-        require(kotlin.math.abs(actualRatio - expectedRatio) <= 0.045f) {
-            "نسبة أبعاد الصورة لا تطابق قالب A4. لن نعطي نتيجة قد تكون خاطئة؛ قصّ الصفحة كاملة دون ميل أو منظور ثم أعد المحاولة."
-        }
+        val originalWidth = bitmap.width
+        val originalHeight = bitmap.height
+        val analysisBitmap = OmrPerspectiveRectifier.rectify(bitmap, layout)
         val warnings = mutableListOf<String>()
-        validateCalibrationMarkers(bitmap, layout, pageWidth, pageHeight)
-        val sx = bitmap.width / pageWidth
-        val sy = bitmap.height / pageHeight
+        warnings += "تمت معايرة علامات الزوايا الأربع وتصحيح منظور الورقة قبل قراءة الدوائر."
+        validateCalibrationMarkers(analysisBitmap, layout, pageWidth, pageHeight)
+        val sx = analysisBitmap.width / pageWidth
+        val sy = analysisBitmap.height / pageHeight
         val questions = layout.getJSONArray("questions")
         require(questions.length() == layout.optInt("questionCount", -1)) {
             "عدد الأسئلة لا يطابق بيانات ملف التخطيط."
@@ -77,7 +76,7 @@ object OmrImageAnalyzer {
                 val cx = x * sx
                 val cy = y * sy
                 val radius = pointRadius * min(sx, sy)
-                scores += label to darkPixelRatio(bitmap, cx, cy, radius * 0.62f)
+                scores += label to darkPixelRatio(analysisBitmap, cx, cy, radius * 0.62f)
             }
             val ranked = scores.sortedByDescending { it.second }
             val strongest = ranked.firstOrNull()?.second ?: 0.0
@@ -113,7 +112,7 @@ object OmrImageAnalyzer {
         if (results.any { it.state == MarkState.UNCERTAIN || it.state == MarkState.MULTIPLE }) {
             warnings += "توجد إجابات ملتبسة؛ راجعها يدوياً قبل اعتماد النتيجة."
         }
-        return OmrScanResult(results, warnings, bitmap.width, bitmap.height)
+        return OmrScanResult(results, warnings, originalWidth, originalHeight)
     }
 
     /**
