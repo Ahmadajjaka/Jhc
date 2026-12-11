@@ -50,7 +50,7 @@ data class ExamRecord(
  * no account, cloud service, or network permission is required.
  */
 class SahhehDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "sahheh_local.db", null, 2) {
+    SQLiteOpenHelper(context.applicationContext, "sahheh_local.db", null, 3) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
@@ -108,6 +108,7 @@ class SahhehDatabase(context: Context) :
         db.execSQL("CREATE INDEX idx_students_grade ON students(grade, section)")
         db.execSQL("CREATE INDEX idx_results_exam ON grading_results(exam_id)")
         createPerformanceIndexes(db)
+        createCustomTemplatesTable(db)
     }
 
     /**
@@ -118,6 +119,30 @@ class SahhehDatabase(context: Context) :
         if (oldVersion < 2) {
             createPerformanceIndexes(db)
         }
+        if (oldVersion < 3) {
+            createCustomTemplatesTable(db)
+        }
+    }
+
+    private fun createCustomTemplatesTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS custom_templates (
+              id TEXT PRIMARY KEY NOT NULL,
+              title TEXT NOT NULL,
+              description TEXT NOT NULL DEFAULT '',
+              stage TEXT NOT NULL DEFAULT '',
+              grade TEXT NOT NULL DEFAULT '',
+              subject TEXT NOT NULL DEFAULT '',
+              kind TEXT NOT NULL DEFAULT '',
+              question_count INTEGER NOT NULL DEFAULT 0,
+              option_count INTEGER NOT NULL DEFAULT 0,
+              is_omr INTEGER NOT NULL DEFAULT 0,
+              source_label TEXT NOT NULL DEFAULT '',
+              version INTEGER NOT NULL DEFAULT 1,
+              updated_at INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_custom_templates_updated ON custom_templates(updated_at DESC)")
     }
 
     private fun createPerformanceIndexes(db: SQLiteDatabase) {
@@ -126,6 +151,44 @@ class SahhehDatabase(context: Context) :
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_results_student ON grading_results(student_id)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_results_created ON grading_results(created_at DESC)")
     }
+
+    /** Stores a user-customized template locally so it remains in the library after restart. */
+    fun saveCustomTemplate(template: TemplateDefinition) {
+        require(template.id.isNotBlank() && template.title.isNotBlank())
+        val values = ContentValues().apply {
+            put("id", template.id); put("title", template.title)
+            put("description", template.description); put("stage", template.stage)
+            put("grade", template.grade); put("subject", template.subject)
+            put("kind", template.kind); put("question_count", template.questionCount)
+            put("option_count", template.optionCount); put("is_omr", if (template.isOmr) 1 else 0)
+            put("source_label", template.sourceLabel); put("version", template.version)
+            put("updated_at", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict("custom_templates", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun customTemplates(): List<TemplateDefinition> {
+        val result = mutableListOf<TemplateDefinition>()
+        readableDatabase.query(
+            "custom_templates",
+            arrayOf("id", "title", "description", "stage", "grade", "subject", "kind",
+                "question_count", "option_count", "is_omr", "source_label", "version"),
+            null, null, null, null, "updated_at DESC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) result += TemplateDefinition(
+                id = cursor.getString(0), title = cursor.getString(1),
+                description = cursor.getString(2), stage = cursor.getString(3),
+                grade = cursor.getString(4), subject = cursor.getString(5),
+                kind = cursor.getString(6), questionCount = cursor.getInt(7),
+                optionCount = cursor.getInt(8), isOmr = cursor.getInt(9) != 0,
+                sourceLabel = cursor.getString(10), version = cursor.getInt(11)
+            )
+        }
+        return result
+    }
+
+    fun deleteCustomTemplate(id: String): Boolean =
+        writableDatabase.delete("custom_templates", "id=?", arrayOf(id)) > 0
 
     fun addStudent(fullName: String, grade: String, section: String = "",
                    guardianPhone: String = "", notes: String = ""): Long {
