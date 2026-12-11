@@ -390,7 +390,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
             scan = null
             summary = null
             saved = false
-            status = if (decoded == null) "تعذّر تحميل صورة الكاميرا." else "تم التقاط الورقة. تأكد أن الصفحة كاملة ومستقيمة ثم حلّلها."
+            status = if (decoded == null) "تعذّر تحميل صورة الكاميرا." else "تم التقاط الورقة. تأكد من ظهور علامات الزوايا الأربع بوضوح ثم حلّلها."
         } else {
             status = "تم إلغاء التصوير."
         }
@@ -408,7 +408,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("تصحيح ورقة OMR", color = Green)
-        Text("المعالجة محلية على الجهاز. يجب أن تكون الورقة كاملة، مقصوصة على حدود A4، ومن دون ميل أو منظور.")
+        Text("المعالجة محلية على الجهاز. يكتشف التطبيق علامات الزوايا الأربع ويصحح منظور الورقة تلقائياً؛ احرص على ظهور الصفحة كاملة والعلامات الأربع بوضوح وإضاءة متوازنة.")
         Box {
             Button(onClick = { templateMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
                 val selectedTemplate = omrTemplates.firstOrNull { it.id == templateId }
