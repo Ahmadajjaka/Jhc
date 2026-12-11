@@ -152,7 +152,7 @@ fun ToolsScreen() {
         "إدارة الطلاب والصفوف" to "متاحة — حفظ محلي",
         "إنشاء الامتحانات" to "متاحة — مفاتيح الإجابة قيد استكمال الواجهة",
         "تصحيح OMR" to "نواة احتساب العلامات متاحة — قراءة الصور قيد التطوير",
-        "تقارير العلامات والإحصاءات" to "قيد التطوير",
+        "تقارير العلامات والإحصاءات" to "ملخص مباشر من قاعدة البيانات المحلية",
         "المساعد المحلي بالذكاء الاصطناعي" to "المرحلة الأخيرة — بعد اكتمال الأدوات الأساسية",
         "النسخ الاحتياطي والاستعادة" to "قيد التطوير"
     )
@@ -165,6 +165,49 @@ fun ToolsScreen() {
                     Text(status, color = Color.Gray)
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ReportsScreen(database: SahhehDatabase) {
+    var refresh by remember { mutableStateOf(0) }
+    val report = remember(refresh) { database.reportSummary() }
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            Text("التقارير والإحصاءات", color = Green)
+            Button(onClick = { refresh++ }) { Text("تحديث") }
+        }
+        Text("الأرقام التالية محسوبة من السجلات المحفوظة على هذا الجهاز.")
+        val metrics = listOf(
+            "عدد الطلاب" to report.studentsCount.toString(),
+            "عدد الامتحانات" to report.examsCount.toString(),
+            "نتائج التصحيح المسجلة" to report.gradedCount.toString(),
+            "متوسط العلامات" to "${"%.1f".format(report.averagePercent)}%",
+            "أعلى علامة" to "${"%.1f".format(report.highestPercent)}%",
+            "نتائج تحتاج مراجعة" to report.reviewCount.toString()
+        )
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(metrics) { metric ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(metric.first)
+                        Text(metric.second, color = Green)
+                    }
+                }
+            }
+        }
+        if (report.gradedCount == 0) {
+            Text("لا توجد نتائج مصححة بعد. ستظهر الإحصاءات بعد تسجيل نتائج الامتحانات.", color = Color.Gray)
         }
     }
 }
