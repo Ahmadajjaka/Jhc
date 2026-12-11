@@ -76,8 +76,43 @@ private fun decodeSampledBitmap(context: Context, uri: Uri): Bitmap? {
         inSampleSize = sampleSize
         inPreferredConfig = Bitmap.Config.ARGB_8888
     }
-    return context.contentResolver.openInputStream(uri)?.use {
+    val decoded = context.contentResolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, options)
+    } ?: return null
+
+    // Apply the camera/gallery EXIF orientation before OCR or OMR analysis.
+    val orientation = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            if (stream != null) androidx.exifinterface.media.ExifInterface(stream).getAttributeInt(
+                androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+            ) else androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+        } ?: androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+    }.getOrDefault(androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)
+
+    val transform = android.graphics.Matrix()
+    when (orientation) {
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+            transform.setRotate(90f)
+            transform.postScale(-1f, 1f)
+        }
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+            transform.setRotate(-90f)
+            transform.postScale(-1f, 1f)
+        }
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(-90f)
+    }
+    if (transform.isIdentity) return decoded
+    return try {
+        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true).also {
+            if (it !== decoded) decoded.recycle()
+        }
+    } catch (_: OutOfMemoryError) {
+        decoded
     }
 }
 
