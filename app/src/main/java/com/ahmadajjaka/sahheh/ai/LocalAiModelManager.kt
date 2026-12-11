@@ -75,15 +75,20 @@ class LocalAiModelManager(context: Context) {
         }
     }
 
-    private fun sha256(file: File): String {
+    private fun sha256(file: File): String =
+        file.inputStream().buffered().use { AiModelIntegrity.sha256(it) }
+}
+
+internal object AiModelIntegrity {
+    fun sha256(bytes: ByteArray): String = bytes.inputStream().use { sha256(it) }
+
+    fun sha256(input: java.io.InputStream): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(256 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
+        val buffer = ByteArray(256 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
