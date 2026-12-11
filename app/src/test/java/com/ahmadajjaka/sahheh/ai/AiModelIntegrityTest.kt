@@ -11,6 +11,18 @@ class AiModelIntegrityTest {
         )
     }
 
+    @Test fun parsesValidPartialContentRange() {
+        assertEquals(1024L, AiModelIntegrity.contentRangeStart("bytes 1024-2047/8192"))
+        assertEquals(0L, AiModelIntegrity.contentRangeStart("bytes 0-99/*"))
+    }
+
+    @Test fun rejectsInvalidPartialContentRanges() {
+        assertEquals(null, AiModelIntegrity.contentRangeStart(null))
+        assertEquals(null, AiModelIntegrity.contentRangeStart("bytes 1024-2047/2048"))
+        assertEquals(null, AiModelIntegrity.contentRangeStart("bytes 2048-1024/8192"))
+        assertEquals(null, AiModelIntegrity.contentRangeStart("garbage"))
+    }
+
     @Test fun computesEmptySha256Digest() {
         assertEquals(
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
