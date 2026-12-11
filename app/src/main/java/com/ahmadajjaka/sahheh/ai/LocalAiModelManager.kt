@@ -29,6 +29,15 @@ class LocalAiModelManager(context: Context) {
     fun install(onProgress: (Long, Long) -> Unit = { _, _ -> }) {
         if (isInstalled()) return
         check(directory.mkdirs() || directory.isDirectory) { "تعذر إنشاء مجلد النموذج المحلي" }
+
+        // Recover a fully downloaded file if the app was closed before the final rename.
+        if (partialFile.isFile && partialFile.length() > 500L * 1024L * 1024L &&
+            sha256(partialFile) == SahhehAiModel.SHA256
+        ) {
+            if (modelFile.exists()) modelFile.delete()
+            check(partialFile.renameTo(modelFile)) { "تعذر استكمال تثبيت النموذج المكتمل" }
+            return
+        }
         val availableBytes = StatFs(directory.parentFile?.absolutePath ?: directory.absolutePath).availableBytes
         check(availableBytes >= 750L * 1024L * 1024L) {
             "يلزم توفير 750 MB على الأقل من مساحة التخزين لتنزيل النموذج."
@@ -44,6 +53,12 @@ class LocalAiModelManager(context: Context) {
         }
         try {
             val response = connection.responseCode
+            if (response == HttpURLConnection.HTTP_REQUESTED_RANGE_NOT_SATISFIABLE) {
+                // A stale/complete partial file can make Range requests return 416.
+                // Remove it so the next user retry starts a clean full download.
+                partialFile.delete()
+                error("انتهت صلاحية نقطة استئناف التنزيل؛ أُعيد ضبط الملف الجزئي. اضغط التنزيل مرة أخرى للبدء من جديد.")
+            }
             if (response !in 200..299) error("تعذر تنزيل نموذج الذكاء الاصطناعي (HTTP $response)")
             val existingLength = partialFile.length()
             val append = if (response == HttpURLConnection.HTTP_PARTIAL) {
