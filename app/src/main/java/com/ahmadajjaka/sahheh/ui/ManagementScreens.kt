@@ -265,6 +265,8 @@ fun ReportsScreen(database: SahhehDatabase) {
 fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) {
     val context = LocalContext.current
     var templateId by remember { mutableStateOf("OMR-20-4-V1") }
+    var templateMenuExpanded by remember { mutableStateOf(false) }
+    val omrTemplates = remember { TemplateCatalog.all.filter { it.isOmr } }
     var selectedExamId by remember { mutableStateOf<Long?>(null) }
     var examMenuExpanded by remember { mutableStateOf(false) }
     val registeredExams = remember { database.exams() }
@@ -315,8 +317,27 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("تصحيح ورقة OMR", color = Green)
         Text("المعالجة محلية على الجهاز. يجب أن تكون الورقة كاملة، مقصوصة على حدود A4، ومن دون ميل أو منظور.")
-        OutlinedTextField(templateId, { templateId = it.trim() }, Modifier.fillMaxWidth(),
-            label = { Text("معرّف قالب OMR") }, singleLine = true)
+        Box {
+            Button(onClick = { templateMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                val selectedTemplate = omrTemplates.firstOrNull { it.id == templateId }
+                Text(selectedTemplate?.let { "${it.title} — ${it.id}" } ?: "اختيار قالب ورقة الإجابة")
+            }
+            DropdownMenu(expanded = templateMenuExpanded, onDismissRequest = { templateMenuExpanded = false }) {
+                omrTemplates.forEach { template ->
+                    DropdownMenuItem(
+                        text = { Text("${template.questionCount} سؤال • ${template.optionCount} خيارات • ${template.id}") },
+                        onClick = {
+                            templateId = template.id
+                            templateMenuExpanded = false
+                            bitmap = null
+                            scan = null
+                            summary = null
+                            saved = false
+                        }
+                    )
+                }
+            }
+        }
         Box {
             Button(onClick = { examMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
                 val selected = registeredExams.firstOrNull { it.id == selectedExamId }
