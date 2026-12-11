@@ -82,20 +82,44 @@ class PdfTemplateGenerator(private val context: Context) {
         canvas.drawLine(42f, 118f, 553f, 118f, line)
     }
 
-    private fun drawStudentFields(canvas: Canvas, y: Float = 145f) {
-        val p = basePaint(10f)
-        drawShapedText(canvas, "المدرسة: ........................................", 42f, y, p)
-        drawShapedText(canvas, "الصف: ....................", 360f, y, p)
-        drawShapedText(canvas, "الاسم: ........................................", 42f, y + 28f, p)
-        drawShapedText(canvas, "المادة: ....................", 360f, y + 28f, p)
-        drawShapedText(canvas, "التاريخ: ....................", 42f, y + 56f, p)
-        drawShapedText(canvas, "العلامة: ........ / ........", 360f, y + 56f, p)
+    private fun drawStudentFields(
+        canvas: Canvas,
+        y: Float = 145f,
+        template: TemplateDefinition? = null
+    ) {
+        val p = basePaint(if (template == null) 10f else 9f)
+        if (template == null) {
+            drawShapedText(canvas, "المدرسة: ........................................", 42f, y, p)
+            drawShapedText(canvas, "الصف: ....................", 360f, y, p)
+            drawShapedText(canvas, "الاسم: ........................................", 42f, y + 28f, p)
+            drawShapedText(canvas, "المادة: ....................", 360f, y + 28f, p)
+            drawShapedText(canvas, "التاريخ: ....................", 42f, y + 56f, p)
+            drawShapedText(canvas, "العلامة: ........ / ........", 360f, y + 56f, p)
+            return
+        }
+
+        val school = template.schoolName.take(30).ifBlank { "................................" }
+        val teacher = template.teacherName.take(26).ifBlank { "................................" }
+        val grade = template.grade.take(24)
+        val subject = template.subject.take(24)
+        val duration = if (template.durationMinutes > 0) "\${template.durationMinutes} دقيقة" else "........"
+        val marks = if (template.totalMarks > 0) {
+            java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols(java.util.Locale.ROOT))
+                .format(template.totalMarks)
+        } else "........"
+
+        drawShapedText(canvas, "المدرسة: $school", 42f, y, p)
+        drawShapedText(canvas, "المدرس: $teacher", 300f, y, p)
+        drawShapedText(canvas, "اسم الطالب: ................................", 42f, y + 28f, p)
+        drawShapedText(canvas, "الصف: $grade", 360f, y + 28f, p)
+        drawShapedText(canvas, "المادة: $subject", 42f, y + 56f, p)
+        drawShapedText(canvas, "المدة: $duration  •  العلامة: $marks", 300f, y + 56f, p)
     }
 
     private fun drawGeneral(canvas: Canvas, t: TemplateDefinition, pageNumber: Int, pageCount: Int) {
         drawHeader(canvas, t.title, t.description)
-        drawStudentFields(canvas)
-        drawShapedText(canvas, "${t.stage}  •  ${t.grade}  •  ${t.subject}", 45f, 230f, basePaint(9f, muted, true))
+        drawStudentFields(canvas, template = t)
+        drawShapedText(canvas, "\${t.stage}  •  \${t.grade}  •  \${t.subject}", 45f, 230f, basePaint(9f, muted, true))
         val p = basePaint(11f, ink, true)
         val body = basePaint(10f)
         when (t.id) {
