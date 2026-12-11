@@ -93,6 +93,7 @@ private fun SahhehApp() {
     var generatedCount by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("الكل") }
+    var selectedStage by remember { mutableStateOf("الكل") }
     var selectedForExport by remember { mutableStateOf<File?>(null) }
 
     val pdfExporter = rememberLauncherForActivityResult(
@@ -127,7 +128,7 @@ private fun SahhehApp() {
         ready = true
     }
 
-    val visible = remember(query, selectedFilter) {
+    val visible = remember(query, selectedFilter, selectedStage) {
         TemplateCatalog.all.filter { template ->
             val matchesQuery = query.isBlank() ||
                 template.title.contains(query, ignoreCase = true) ||
@@ -138,7 +139,8 @@ private fun SahhehApp() {
                 "قوالب عامة" -> !template.isOmr
                 else -> true
             }
-            matchesQuery && matchesFilter
+            val matchesStage = selectedStage == "الكل" || template.stage == selectedStage
+            matchesQuery && matchesFilter && matchesStage
         }
     }
 
@@ -234,6 +236,18 @@ private fun SahhehApp() {
                             )
                         }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                        listOf("الكل", "ابتدائي", "إعدادي", "ثانوي").forEach { stage ->
+                            AssistChip(
+                                onClick = { selectedStage = stage },
+                                label = { Text(stage, fontSize = 10.sp) },
+                                colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                                    containerColor = if (selectedStage == stage) EmeraldLight else Color.White,
+                                    labelColor = if (selectedStage == stage) Emerald else Color.DarkGray
+                                )
+                            )
+                        }
+                    }
 
                     if (!ready) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -312,7 +326,7 @@ private fun TemplateCard(
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(template.title, fontWeight = FontWeight.Bold, color = Color(0xFF1E3029), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${template.kind} • ${template.stage} • ${template.id}", fontSize = 10.sp, color = Color.Gray)
+                    Text("${template.kind} • ${template.stage} • ${template.grade} • ${template.subject}", fontSize = 10.sp, color = Color.Gray, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Text("v${template.version}", fontSize = 10.sp, color = Gold, fontWeight = FontWeight.Bold)
             }
