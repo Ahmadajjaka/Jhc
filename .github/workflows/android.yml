@@ -1,5 +1,11 @@
 name: Android CI
 
+# Keep only the newest CI run for a branch; rapid code edits should not
+# leave obsolete Android builds competing for the same runner capacity.
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main ]
