@@ -218,7 +218,7 @@ fun ToolsScreen(database: SahhehDatabase) {
         aiModelInstalled = withContext(Dispatchers.IO) { aiModelManager.isInstalled() }
     }
     DisposableEffect(aiAssistant) {
-        onDispose { scope.launch { runCatching { aiAssistant.release() } } }
+        onDispose { kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { runCatching { aiAssistant.release() } } }
     }
     var showBackup by remember { mutableStateOf(false) }
     var ocrStatus by remember { mutableStateOf("نزّل حزمة اللغة مرة واحدة؛ بعدها يعمل التعرف دون إنترنت.") }
