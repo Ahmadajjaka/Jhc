@@ -102,7 +102,7 @@ class PdfTemplateGenerator(private val context: Context) {
         val teacher = template.teacherName.take(26).ifBlank { "................................" }
         val grade = template.grade.take(24)
         val subject = template.subject.take(24)
-        val duration = if (template.durationMinutes > 0) "\${template.durationMinutes} دقيقة" else "........"
+        val duration = if (template.durationMinutes > 0) "${template.durationMinutes} دقيقة" else "........"
         val marks = if (template.totalMarks > 0) {
             java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols(java.util.Locale.ROOT))
                 .format(template.totalMarks)
@@ -119,7 +119,7 @@ class PdfTemplateGenerator(private val context: Context) {
     private fun drawGeneral(canvas: Canvas, t: TemplateDefinition, pageNumber: Int, pageCount: Int) {
         drawHeader(canvas, t.title, t.description)
         drawStudentFields(canvas, template = t)
-        drawShapedText(canvas, "\${t.stage}  •  \${t.grade}  •  \${t.subject}", 45f, 230f, basePaint(9f, muted, true))
+        drawShapedText(canvas, "${t.stage}  •  ${t.grade}  •  ${t.subject}", 45f, 230f, basePaint(9f, muted, true))
         val p = basePaint(11f, ink, true)
         val body = basePaint(10f)
         when (t.id) {
