@@ -265,7 +265,9 @@ fun ReportsScreen(database: SahhehDatabase) {
 fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) {
     val context = LocalContext.current
     var templateId by remember { mutableStateOf("OMR-20-4-V1") }
-    var examIdText by remember { mutableStateOf("") }
+    var selectedExamId by remember { mutableStateOf<Long?>(null) }
+    var examMenuExpanded by remember { mutableStateOf(false) }
+    val registeredExams = remember { database.exams() }
     var selectedStudentId by remember { mutableStateOf<Long?>(null) }
     var studentMenuExpanded by remember { mutableStateOf(false) }
     val registeredStudents = remember { database.students() }
@@ -314,8 +316,23 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
         Text("المعالجة محلية على الجهاز. يجب أن تكون الورقة كاملة، مقصوصة على حدود A4، ومن دون ميل أو منظور.")
         OutlinedTextField(templateId, { templateId = it.trim() }, Modifier.fillMaxWidth(),
             label = { Text("معرّف قالب OMR") }, singleLine = true)
-        OutlinedTextField(examIdText, { examIdText = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(),
-            label = { Text("رقم الامتحان المحفوظ") }, singleLine = true)
+        Box {
+            Button(onClick = { examMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                val selected = registeredExams.firstOrNull { it.id == selectedExamId }
+                Text(selected?.let { "الامتحان: ${it.title} — ${it.subject}" } ?: "اختيار الامتحان المحفوظ")
+            }
+            DropdownMenu(expanded = examMenuExpanded, onDismissRequest = { examMenuExpanded = false }) {
+                registeredExams.forEach { exam ->
+                    DropdownMenuItem(
+                        text = { Text("#${exam.id} — ${exam.title} — ${exam.grade}") },
+                        onClick = {
+                            selectedExamId = exam.id
+                            examMenuExpanded = false
+                        }
+                    )
+                }
+            }
+        }
         Box {
             Button(onClick = { studentMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
                 val selectedName = registeredStudents.firstOrNull { it.id == selectedStudentId }?.fullName
@@ -382,7 +399,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
             result.warnings.forEach { Text(it, color = Color(0xFF9A5A18)) }
             Text("مكتشفة: ${result.answers.count { a -> a.state == com.ahmadajjaka.sahheh.omr.MarkState.SINGLE }} • فارغة: ${result.answers.count { a -> a.state == com.ahmadajjaka.sahheh.omr.MarkState.EMPTY }} • متعددة/ملتبسة: ${result.answers.count { a -> a.state == com.ahmadajjaka.sahheh.omr.MarkState.MULTIPLE || a.state == com.ahmadajjaka.sahheh.omr.MarkState.UNCERTAIN }}")
             Button(onClick = {
-                val id = examIdText.toLongOrNull()
+                val id = selectedExamId
                 val key = id?.let(database::answerKey).orEmpty()
                 if (id == null || key.isEmpty()) {
                     status = "أدخل رقم امتحان لديه مفتاح إجابة محفوظ."
@@ -397,7 +414,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
             Text("النتيجة: ${"%.2f".format(graded.earnedMarks)} / ${"%.2f".format(graded.possibleMarks)}", color = Green)
             Text("صحيح: ${graded.correctCount} • خطأ: ${graded.wrongCount} • فارغ: ${graded.blankCount} • مراجعة: ${graded.reviewCount}")
             Button(onClick = {
-                val examId = examIdText.toLongOrNull()
+                val examId = selectedExamId
                 if (examId != null && !saved) {
                     val answersJson = JSONArray().apply {
                         graded.questions.forEach { q ->
