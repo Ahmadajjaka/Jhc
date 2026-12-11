@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,9 @@ import com.ahmadajjaka.sahheh.omr.AnswerGrader
 import com.ahmadajjaka.sahheh.omr.OmrImageAnalyzer
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Green = Color(0xFF145B46)
 
@@ -240,6 +244,8 @@ fun ReportsScreen(database: SahhehDatabase) {
         selectedExamId?.let(database::examReportRows).orEmpty()
     }
     var exportMessage by remember { mutableStateOf("") }
+    var pdfExporting by remember { mutableStateOf(false) }
+    val exportScope = rememberCoroutineScope()
     val csvExporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -270,12 +276,21 @@ fun ReportsScreen(database: SahhehDatabase) {
     ) { uri ->
         val exam = selectedExam
         if (uri != null && exam != null) {
-            runCatching {
-                val bytes = ExamPdfReport.create(exam, database.examReportRows(exam.id))
-                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    ?: error("تعذّر فتح ملف PDF")
-            }.onSuccess { exportMessage = "تم إنشاء تقرير PDF للامتحان المحدد." }
-                .onFailure { exportMessage = "فشل إنشاء PDF: ${it.message}" }
+            pdfExporting = true
+            exportScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bytes = ExamPdfReport.create(exam, database.examReportRows(exam.id))
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            ?: error("تعذّر فتح ملف PDF")
+                    }
+                }
+                pdfExporting = false
+                exportMessage = result.fold(
+                    onSuccess = { "تم إنشاء تقرير PDF للامتحان المحدد." },
+                    onFailure = { "فشل إنشاء PDF: ${it.message}" }
+                )
+            }
         }
     }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -326,8 +341,8 @@ fun ReportsScreen(database: SahhehDatabase) {
                     Button(
                         onClick = { examPdfExporter.launch("sahheh-exam-${selectedExam.id}-report.pdf") },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = examRows.isNotEmpty()
-                    ) { Text("إنشاء تقرير PDF قابل للطباعة") }
+                        enabled = examRows.isNotEmpty() && !pdfExporting
+                    ) { Text(if (pdfExporting) "جارٍ إنشاء التقرير…" else "إنشاء تقرير PDF قابل للطباعة") }
                     examRows.forEach { row ->
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
