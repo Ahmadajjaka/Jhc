@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -165,7 +167,7 @@ fun ToolsScreen() {
         "تصحيح OMR" to "نواة احتساب العلامات متاحة — قراءة الصور قيد التطوير",
         "تقارير العلامات والإحصاءات" to "ملخص مباشر من قاعدة البيانات المحلية",
         "المساعد المحلي بالذكاء الاصطناعي" to "المرحلة الأخيرة — بعد اكتمال الأدوات الأساسية",
-        "النسخ الاحتياطي والاستعادة" to "قيد التطوير"
+        "النسخ الاحتياطي والاستعادة" to "نسخ JSON محلي واستعادة مع تحقق"
     )
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("أدوات صَحّح", color = Green)
@@ -338,5 +340,74 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
                 }
             }
         }
+    }
+}
+
+@Composable
+fun BackupScreen(database: SahhehDatabase) {
+    val context = LocalContext.current
+    var pendingRestore by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf("يمكنك حفظ نسخة من الطلاب والامتحانات ومفاتيح الإجابة ونتائج التصحيح.") }
+    var busy by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = database.exportBackupJson()
+                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    ?: error("تعذّر فتح ملف الحفظ")
+            }.onSuccess { message = "تم إنشاء ملف النسخة الاحتياطية بنجاح." }
+                .onFailure { message = "فشل إنشاء النسخة: ${it.message}" }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("تعذّر قراءة الملف")
+            }.onSuccess { pendingRestore = it }
+                .onFailure { message = "تعذّرت قراءة النسخة: ${it.message}" }
+        }
+    }
+
+    if (pendingRestore != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("تأكيد استعادة النسخة") },
+            text = { Text("ستُستبدل البيانات المحلية الحالية بالبيانات الموجودة في النسخة الاحتياطية. يُفضّل تصدير نسخة حالية أولاً. هل تريد المتابعة؟") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val json = pendingRestore
+                    pendingRestore = null
+                    if (json != null) {
+                        runCatching { database.restoreBackupJson(json) }
+                            .onSuccess { message = "تمت الاستعادة. عدد السجلات المستعادة: $it" }
+                            .onFailure { message = "رفضت الاستعادة ولم تُعتمد العملية: ${it.message}" }
+                    }
+                }) { Text("استعادة واستبدال البيانات") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("النسخ الاحتياطي المحلي", color = Green)
+        Text("النسخة بصيغة JSON وتشمل الطلاب والامتحانات ومفاتيح الإجابة ونتائج التصحيح. اختر مكان الحفظ بنفسك.")
+        Button(
+            onClick = { exportLauncher.launch("sahheh-backup-${System.currentTimeMillis()}.json") },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("تصدير نسخة احتياطية") }
+        Button(
+            onClick = { importLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("استعادة نسخة احتياطية") }
+        Text(message, color = Green)
+        Text("تنبيه: ملف JSON غير مشفّر. احفظه في مكان خاص وآمن ولا تشاركه مع الآخرين.")
     }
 }
