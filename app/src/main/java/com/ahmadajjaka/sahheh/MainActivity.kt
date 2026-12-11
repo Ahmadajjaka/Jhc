@@ -135,7 +135,7 @@ private fun SahhehApp() {
         ready = true
     }
 
-    val visible = remember(query, selectedFilter, selectedStage) {
+    val visible = remember(query, selectedFilter, selectedStage, customTemplates) {
         allTemplates.filter { template ->
             val matchesQuery = query.isBlank() ||
                 template.title.contains(query, ignoreCase = true) ||
