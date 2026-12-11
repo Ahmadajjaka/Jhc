@@ -400,9 +400,19 @@ fun ToolsScreen(database: SahhehDatabase) {
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
                                     runCatching {
+                                        var lastUiUpdate = 0L
                                         aiModelManager.install { downloaded, total ->
-                                            aiDownloadedBytes = downloaded
-                                            aiTotalBytes = total
+                                            // The installer runs on Dispatchers.IO; publish Compose state on the UI scope
+                                            // and limit updates to roughly one per MiB to avoid flooding recompositions.
+                                            if (downloaded - lastUiUpdate >= 1024L * 1024L ||
+                                                (total > 0L && downloaded >= total)
+                                            ) {
+                                                lastUiUpdate = downloaded
+                                                scope.launch {
+                                                    aiDownloadedBytes = downloaded
+                                                    aiTotalBytes = total
+                                                }
+                                            }
                                         }
                                     }
                                 }
