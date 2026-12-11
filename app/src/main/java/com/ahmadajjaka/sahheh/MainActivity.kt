@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -328,7 +330,10 @@ private fun SahhehApp() {
                 onDismissRequest = { editingTemplate = null },
                 title = { Text("تخصيص نسخة من القالب") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OutlinedTextField(customTitle, { customTitle = it }, label = { Text("عنوان النموذج") }, singleLine = true)
                         OutlinedTextField(customGrade, { customGrade = it }, label = { Text("الصف") }, singleLine = true)
                         OutlinedTextField(customSubject, { customSubject = it }, label = { Text("المادة") }, singleLine = true)
