@@ -12,7 +12,11 @@ data class TemplateDefinition(
     val optionCount: Int = 0,
     val isOmr: Boolean = false,
     val sourceLabel: String = "قالب عام من إنشاء التطبيق",
-    val version: Int = 1
+    val version: Int = 1,
+    val schoolName: String = "",
+    val teacherName: String = "",
+    val durationMinutes: Int = 0,
+    val totalMarks: Double = 0.0
 )
 
 object TemplateCatalog {
