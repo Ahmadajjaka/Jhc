@@ -159,15 +159,22 @@ fun ExamsScreen(database: SahhehDatabase) {
 }
 
 @Composable
-fun ToolsScreen() {
+fun ToolsScreen(database: SahhehDatabase) {
+    var showBackup by remember { mutableStateOf(false) }
+    if (showBackup) {
+        Column(Modifier.fillMaxSize()) {
+            TextButton(onClick = { showBackup = false }) { Text("العودة إلى الأدوات") }
+            BackupScreen(database)
+        }
+        return
+    }
     val tools = listOf(
-        "مكتبة القوالب وملفات PDF" to "متاحة",
-        "إدارة الطلاب والصفوف" to "متاحة — حفظ محلي",
-        "إنشاء الامتحانات" to "متاحة — مفاتيح الإجابة قيد استكمال الواجهة",
-        "تصحيح OMR" to "نواة احتساب العلامات متاحة — قراءة الصور قيد التطوير",
-        "تقارير العلامات والإحصاءات" to "ملخص مباشر من قاعدة البيانات المحلية",
-        "المساعد المحلي بالذكاء الاصطناعي" to "المرحلة الأخيرة — بعد اكتمال الأدوات الأساسية",
-        "النسخ الاحتياطي والاستعادة" to "نسخ JSON محلي واستعادة مع تحقق"
+        "مكتبة القوالب وملفات PDF" to "متاحة — إنشاء محلي",
+        "إدارة الطلاب والصفوف" to "متاحة — حفظ محلي في SQLite",
+        "الامتحانات ومفاتيح الإجابة" to "متاحة — إنشاء الامتحان وحفظ المفتاح",
+        "تصحيح OMR" to "تحليل صورة مستقيمة من المعرض؛ المعايرة والمنظور قيد التطوير",
+        "تقارير العلامات والإحصاءات" to "إحصاءات مباشرة من قاعدة البيانات المحلية",
+        "المساعد المحلي بالذكاء الاصطناعي" to "سيُدمج بعد استكمال الأدوات واختبارها"
     )
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("أدوات صَحّح", color = Green)
@@ -176,6 +183,15 @@ fun ToolsScreen() {
                 Column(Modifier.padding(16.dp)) {
                     Text(item, color = Green)
                     Text(status, color = Color.Gray)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("النسخ الاحتياطي والاستعادة", color = Green)
+                Text("حفظ أو استعادة الطلاب والامتحانات ومفاتيح الإجابة ونتائج التصحيح عبر ملف JSON محلي.")
+                Button(onClick = { showBackup = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("فتح النسخ الاحتياطي")
                 }
             }
         }
