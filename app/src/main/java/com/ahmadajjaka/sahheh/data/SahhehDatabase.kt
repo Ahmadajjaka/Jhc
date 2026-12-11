@@ -25,6 +25,17 @@ data class ReportSummary(
     val reviewCount: Int
 )
 
+data class ExamReportRow(
+    val resultId: Long,
+    val studentName: String,
+    val studentGrade: String,
+    val earnedMarks: Double,
+    val possibleMarks: Double,
+    val percent: Double,
+    val reviewRequired: Int,
+    val createdAt: Long
+)
+
 data class ExamRecord(
     val id: Long,
     val title: String,
@@ -189,6 +200,44 @@ class SahhehDatabase(context: Context) :
         }
         return ReportSummary(students, exams, aggregate[0] as Int,
             aggregate[1] as Double, aggregate[2] as Double, aggregate[3] as Int)
+    }
+
+    /** Detailed results for one exam, ordered from newest to oldest. */
+    fun examReportRows(examId: Long): List<ExamReportRow> {
+        val rows = mutableListOf<ExamReportRow>()
+        readableDatabase.rawQuery(
+            """SELECT g.id, COALESCE(s.full_name, 'غير محدد'),
+                COALESCE(s.grade, e.grade, ''), g.earned_marks, g.possible_marks,
+                CASE WHEN g.possible_marks > 0 THEN g.earned_marks * 100.0 / g.possible_marks ELSE 0 END,
+                g.review_required, g.created_at
+               FROM grading_results g
+               JOIN exams e ON e.id = g.exam_id
+               LEFT JOIN students s ON s.id = g.student_id
+               WHERE g.exam_id = ?
+               ORDER BY g.created_at DESC""".trimIndent(),
+            arrayOf(examId.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) rows += ExamReportRow(
+                cursor.getLong(0), cursor.getString(1), cursor.getString(2),
+                cursor.getDouble(3), cursor.getDouble(4), cursor.getDouble(5),
+                cursor.getInt(6), cursor.getLong(7)
+            )
+        }
+        return rows
+    }
+
+    fun examReportCsv(examId: Long): String {
+        fun cell(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
+        val output = StringBuilder("\uFEFF")
+        output.append(listOf("اسم الطالب", "الصف", "العلامة", "العلامة الكلية", "النسبة", "مراجعة", "التاريخ").joinToString(",") { cell(it) }).append("\r\n")
+        examReportRows(examId).forEach { row ->
+            val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(row.createdAt))
+            val values = listOf(row.studentName, row.studentGrade, row.earnedMarks.toString(),
+                row.possibleMarks.toString(), "%.2f".format(java.util.Locale.ROOT, row.percent),
+                row.reviewRequired.toString(), date)
+            output.append(values.joinToString(",") { cell(it) }).append("\r\n")
+        }
+        return output.toString()
     }
 
     fun saveGradingResult(
