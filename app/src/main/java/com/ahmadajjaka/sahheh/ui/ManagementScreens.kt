@@ -276,6 +276,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
     var scan by remember { mutableStateOf<com.ahmadajjaka.sahheh.omr.OmrScanResult?>(null) }
     var summary by remember { mutableStateOf<com.ahmadajjaka.sahheh.omr.GradingSummary?>(null) }
     var saved by remember { mutableStateOf(false) }
+    var manualCorrections by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     val cameraCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = cameraUri
@@ -382,6 +383,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
                         OmrImageAnalyzer.analyze(image, layoutFile.readText())
                     }.onSuccess {
                         scan = it
+                        manualCorrections = emptyMap()
                         summary = null
                         saved = false
                         status = "اكتمل تحليل ${it.answers.size} سؤالاً. راجع الحالات الملتبسة قبل الحفظ."
@@ -398,17 +400,45 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
             Text("الأبعاد: ${result.imageWidth} × ${result.imageHeight}")
             result.warnings.forEach { Text(it, color = Color(0xFF9A5A18)) }
             Text("مكتشفة: ${result.answers.count { a -> a.state == com.ahmadajjaka.sahheh.omr.MarkState.SINGLE }} • فارغة: ${result.answers.count { a -> a.state == com.ahmadajjaka.sahheh.omr.MarkState.EMPTY }} • متعددة/ملتبسة: ${result.answers.count { a -> a.state == com.ahmadajjaka.sahheh.omr.MarkState.MULTIPLE || a.state == com.ahmadajjaka.sahheh.omr.MarkState.UNCERTAIN }}")
+            val uncertainAnswers = result.answers.filter {
+                it.state == com.ahmadajjaka.sahheh.omr.MarkState.UNCERTAIN ||
+                    it.state == com.ahmadajjaka.sahheh.omr.MarkState.MULTIPLE
+            }
+            if (uncertainAnswers.isNotEmpty()) {
+                Text("مراجعة الإجابات الملتبسة يدوياً قبل المطابقة", color = Color(0xFF9A5A18))
+                uncertainAnswers.forEach { answer ->
+                    OutlinedTextField(
+                        value = manualCorrections[answer.questionNumber].orEmpty(),
+                        onValueChange = { value ->
+                            val cleaned = value.trim().uppercase().filter { it in "ABCDE" }.take(1)
+                            manualCorrections = if (cleaned.isEmpty()) manualCorrections - answer.questionNumber
+                                else manualCorrections + (answer.questionNumber to cleaned)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("السؤال ${answer.questionNumber}: أدخل الخيار الصحيح بعد مراجعة الصورة") },
+                        singleLine = true
+                    )
+                }
+            }
             Button(onClick = {
                 val id = selectedExamId
                 val key = id?.let(database::answerKey).orEmpty()
                 if (id == null || key.isEmpty()) {
-                    status = "أدخل رقم امتحان لديه مفتاح إجابة محفوظ."
+                    status = "اختر امتحاناً لديه مفتاح إجابة محفوظ."
                 } else {
-                    val graded = AnswerGrader.grade(key, result.answers)
+                    val reviewedAnswers = result.answers.map { answer ->
+                        val correction = manualCorrections[answer.questionNumber]
+                        if (correction == null) answer else answer.copy(
+                            selectedOptions = listOf(correction),
+                            state = com.ahmadajjaka.sahheh.omr.MarkState.SINGLE,
+                            confidence = 1.0
+                        )
+                    }
+                    val graded = AnswerGrader.grade(key, reviewedAnswers)
                     summary = graded
                     saved = false
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text("مطابقة مع مفتاح الإجابة") }
+            }, modifier = Modifier.fillMaxWidth()) { Text("مطابقة بعد المراجعة مع مفتاح الإجابة") }
         }
         summary?.let { graded ->
             Text("النتيجة: ${"%.2f".format(graded.earnedMarks)} / ${"%.2f".format(graded.possibleMarks)}", color = Green)
