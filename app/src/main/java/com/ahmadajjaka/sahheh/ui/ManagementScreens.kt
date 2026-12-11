@@ -1,0 +1,125 @@
+package com.ahmadajjaka.sahheh.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.ahmadajjaka.sahheh.data.SahhehDatabase
+
+private val Green = Color(0xFF145B46)
+
+@Composable
+fun StudentsScreen(database: SahhehDatabase) {
+    var name by remember { mutableStateOf("") }
+    var grade by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var refresh by remember { mutableStateOf(0) }
+    val students = remember(search, refresh) { database.students(search) }
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("إدارة الطلاب", color = Green)
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("اسم الطالب") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(grade, { grade = it }, Modifier.weight(1f), label = { Text("الصف") }, singleLine = true)
+            OutlinedTextField(section, { section = it }, Modifier.weight(1f), label = { Text("الشعبة") }, singleLine = true)
+        }
+        Button(onClick = {
+            if (name.isNotBlank() && grade.isNotBlank()) {
+                database.addStudent(name, grade, section)
+                name = ""; section = ""; refresh++
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("إضافة طالب") }
+        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("بحث عن طالب") }, singleLine = true)
+        Text("عدد النتائج: ${students.size}")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(students, key = { it.id }) { student ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(student.fullName, color = Green)
+                        Text("الصف ${student.grade} • الشعبة ${student.section}")
+                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = { database.deleteStudent(student.id); refresh++ }) { Text("حذف") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ExamsScreen(database: SahhehDatabase) {
+    var title by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("") }
+    var grade by remember { mutableStateOf("") }
+    var total by remember { mutableStateOf("100") }
+    var refresh by remember { mutableStateOf(0) }
+    val exams = remember(refresh) { database.exams() }
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("إدارة الامتحانات", color = Green)
+        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("اسم الامتحان") }, singleLine = true)
+        OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("المادة") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(grade, { grade = it }, Modifier.weight(1f), label = { Text("الصف") }, singleLine = true)
+            OutlinedTextField(total, { total = it }, Modifier.weight(1f), label = { Text("العلامة الكلية") }, singleLine = true)
+        }
+        Button(onClick = {
+            val marks = total.toDoubleOrNull()
+            if (title.isNotBlank() && marks != null && marks > 0) {
+                database.addExam(title, subject, grade, "", marks)
+                title = ""; subject = ""; refresh++
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء امتحان") }
+        Text("الامتحانات المحفوظة: ${exams.size}")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(exams, key = { it.id }) { exam ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(exam.title, color = Green)
+                        Text("${exam.subject} • ${exam.grade} • العلامة الكلية: ${exam.totalMarks}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ToolsScreen() {
+    val tools = listOf(
+        "مكتبة القوالب وملفات PDF",
+        "إدارة الطلاب والصفوف",
+        "إنشاء الامتحانات ومفاتيح الإجابة",
+        "تصحيح OMR مع مراجعة الحالات غير الواضحة",
+        "تقارير العلامات والإحصاءات",
+        "مساعد محلي بالذكاء الاصطناعي — سيُفعّل بعد دمج النموذج واختباره",
+        "إعدادات النسخ الاحتياطي والتصدير"
+    )
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("أدوات صَحّح", color = Green)
+        tools.forEach { item ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                Text(item, modifier = Modifier.padding(16.dp))
+            }
+        }
+    }
+}
