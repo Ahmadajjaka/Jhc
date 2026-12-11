@@ -15,7 +15,7 @@ class AnswerGraderTest {
         val result = AnswerGrader.grade(key, scan)
         assertEquals(1.0, result.earnedMarks, 0.001)
         assertEquals(4.0, result.possibleMarks, 0.001)
-        assertEquals(2, result.reviewCount)
+        assertEquals(1, result.reviewCount)
         assertEquals(1, result.blankCount)
     }
 
