@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,7 @@ import com.ahmadajjaka.sahheh.ui.BackupScreen
 import androidx.compose.material3.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.io.File
 
 private val Emerald = Color(0xFF145B46)
@@ -93,6 +95,7 @@ private fun SahhehApp() {
     val allTemplates = remember(customTemplates) { TemplateCatalog.all + customTemplates }
     var selectedTab by remember { mutableStateOf("library") }
     val generator = remember { PdfTemplateGenerator(context) }
+    val coroutineScope = rememberCoroutineScope()
     var ready by remember { mutableStateOf(false) }
     var generatedCount by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
@@ -366,12 +369,16 @@ private fun SahhehApp() {
                                 durationMinutes = duration, totalMarks = marks,
                                 version = original.version + 1
                             )
-                            database.saveCustomTemplate(customized)
-                            customTemplates = database.customTemplates()
-                            val file = generator.generate(customized)
-                            selectedForExport = file
                             editingTemplate = null
-                            pdfExporter.launch(file.name)
+                            coroutineScope.launch {
+                                val file = withContext(Dispatchers.IO) {
+                                    database.saveCustomTemplate(customized)
+                                    generator.generate(customized)
+                                }
+                                customTemplates = withContext(Dispatchers.IO) { database.customTemplates() }
+                                selectedForExport = file
+                                pdfExporter.launch(file.name)
+                            }
                         }
                     }) { Text("إنشاء PDF مخصص") }
                 },
