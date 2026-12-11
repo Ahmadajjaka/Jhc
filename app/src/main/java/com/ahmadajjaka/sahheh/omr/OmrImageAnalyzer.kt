@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 data class OmrScanResult(
     val answers: List<DetectedAnswer>,
@@ -79,36 +78,7 @@ object OmrImageAnalyzer {
                 val radius = pointRadius * min(sx, sy)
                 scores += label to darkPixelRatio(analysisBitmap, cx, cy, radius * 0.62f)
             }
-            val ranked = scores.sortedByDescending { it.second }
-            val strongest = ranked.firstOrNull()?.second ?: 0.0
-            val second = ranked.getOrNull(1)?.second ?: 0.0
-            val selected = ranked.filter { it.second >= 0.34 }.map { it.first }
-            val state: MarkState
-            val confidence: Double
-            val chosen: List<String>
-            when {
-                selected.size > 1 -> {
-                    state = MarkState.MULTIPLE
-                    confidence = min(1.0, selected.size / 2.0)
-                    chosen = selected
-                }
-                strongest < 0.16 -> {
-                    state = MarkState.EMPTY
-                    confidence = 1.0 - strongest
-                    chosen = emptyList()
-                }
-                strongest < 0.34 || strongest - second < 0.12 -> {
-                    state = MarkState.UNCERTAIN
-                    confidence = max(0.0, strongest - second)
-                    chosen = emptyList()
-                }
-                else -> {
-                    state = MarkState.SINGLE
-                    confidence = min(1.0, max(0.0, (strongest - second) / 0.55))
-                    chosen = listOf(ranked.first().first)
-                }
-            }
-            results += DetectedAnswer(number, chosen, state, confidence)
+            results += OmrMarkClassifier.classify(number, scores)
         }
         if (results.any { it.state == MarkState.UNCERTAIN || it.state == MarkState.MULTIPLE }) {
             warnings += "توجد إجابات ملتبسة؛ راجعها يدوياً قبل اعتماد النتيجة."
