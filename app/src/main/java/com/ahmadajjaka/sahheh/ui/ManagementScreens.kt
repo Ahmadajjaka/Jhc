@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +46,9 @@ import com.ahmadajjaka.sahheh.omr.AnswerGrader
 import com.ahmadajjaka.sahheh.omr.OmrImageAnalyzer
 import com.ahmadajjaka.sahheh.ocr.OcrLanguage
 import com.ahmadajjaka.sahheh.ocr.OcrModelManager
+import com.ahmadajjaka.sahheh.ai.LocalAiAssistant
+import com.ahmadajjaka.sahheh.ai.LocalAiModelManager
+import com.ahmadajjaka.sahheh.ai.SahhehAiModel
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
@@ -202,6 +206,20 @@ fun ToolsScreen(database: SahhehDatabase) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ocrManager = remember { OcrModelManager(context) }
+    val aiModelManager = remember { LocalAiModelManager(context) }
+    val aiAssistant = remember { LocalAiAssistant(context) }
+    var aiModelInstalled by remember { mutableStateOf(false) }
+    var aiPrompt by remember { mutableStateOf("") }
+    var aiAnswer by remember { mutableStateOf("") }
+    var aiBusy by remember { mutableStateOf(false) }
+    var aiStatus by remember { mutableStateOf("مساعد محلي اختياري؛ يحتاج تنزيل النموذج أول مرة.") }
+    var aiInitialized by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        aiModelInstalled = withContext(Dispatchers.IO) { aiModelManager.isInstalled() }
+    }
+    DisposableEffect(aiAssistant) {
+        onDispose { scope.launch { runCatching { aiAssistant.release() } } }
+    }
     var showBackup by remember { mutableStateOf(false) }
     var ocrStatus by remember { mutableStateOf("نزّل حزمة اللغة مرة واحدة؛ بعدها يعمل التعرف دون إنترنت.") }
     var ocrText by remember { mutableStateOf("") }
@@ -326,6 +344,82 @@ fun ToolsScreen(database: SahhehDatabase) {
                         minLines = 4
                     )
                 }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("المساعد الذكي المحلي", color = Green)
+                Text("Qwen3-0.6B • يعمل على معالج الهاتف دون API أو اتصال بعد تنزيل النموذج. الحجم التقريبي 614 MB، وترخيص النموذج Apache-2.0.")
+                if (!aiModelInstalled) {
+                    Button(
+                        enabled = !aiBusy,
+                        onClick = {
+                            aiBusy = true
+                            aiStatus = "جارٍ تنزيل النموذج (قد يستغرق وقتاً ويحتاج مساحة تخزين كافية)..."
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { aiModelManager.install() }
+                                }
+                                aiBusy = false
+                                result.fold(
+                                    onSuccess = {
+                                        aiModelInstalled = true
+                                        aiStatus = "تم تنزيل النموذج والتحقق من SHA-256 بنجاح."
+                                    },
+                                    onFailure = { aiStatus = "فشل تنزيل النموذج: ${it.message}" }
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("تنزيل نموذج الذكاء الاصطناعي") }
+                } else {
+                    Text("النموذج مثبت وتم التحقق من بصمته.", color = Green)
+                    OutlinedTextField(
+                        value = aiPrompt,
+                        onValueChange = { aiPrompt = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("اسأل مساعد صَحّح") },
+                        minLines = 2
+                    )
+                    Button(
+                        enabled = !aiBusy && aiPrompt.isNotBlank(),
+                        onClick = {
+                            val prompt = aiPrompt.trim()
+                            aiBusy = true
+                            aiStatus = if (aiInitialized) "جارٍ توليد الإجابة محلياً..." else "جارٍ تحميل النموذج في الذاكرة..."
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        if (!aiInitialized) aiAssistant.initialize()
+                                        aiAssistant.ask(prompt)
+                                    }
+                                }
+                                aiBusy = false
+                                result.fold(
+                                    onSuccess = {
+                                        aiInitialized = true
+                                        aiAnswer = it
+                                        aiStatus = "تمت الإجابة محلياً على الجهاز."
+                                    },
+                                    onFailure = { aiStatus = "تعذر تشغيل المساعد: ${it.message}" }
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("إرسال السؤال") }
+                    if (aiAnswer.isNotBlank()) {
+                        OutlinedTextField(
+                            value = aiAnswer,
+                            onValueChange = { aiAnswer = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("إجابة المساعد") },
+                            minLines = 4,
+                            readOnly = true
+                        )
+                    }
+                }
+                Text(aiStatus, color = Color.Gray)
+                if (aiBusy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
