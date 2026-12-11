@@ -27,11 +27,10 @@ object OmrImageAnalyzer {
         require(pageWidth > 0 && pageHeight > 0)
         val expectedRatio = pageWidth / pageHeight
         val actualRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
-        val warnings = mutableListOf<String>()
-        if (kotlin.math.abs(actualRatio - expectedRatio) > 0.045f) {
-            warnings += "نسبة أبعاد الصورة لا تطابق ورقة A4؛ قصّ الورقة كاملة بشكل مستقيم."
+        require(kotlin.math.abs(actualRatio - expectedRatio) <= 0.045f) {
+            "نسبة أبعاد الصورة لا تطابق قالب A4. لن نعطي نتيجة قد تكون خاطئة؛ قصّ الصفحة كاملة دون ميل أو منظور ثم أعد المحاولة."
         }
-
+        val warnings = mutableListOf<String>()
         val sx = bitmap.width / pageWidth
         val sy = bitmap.height / pageHeight
         val questions = layout.getJSONArray("questions")
