@@ -36,6 +36,9 @@ jobs:
       - name: Install Android Build Tools
         run: sdkmanager "build-tools;36.0.0"
 
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
       - name: Build Debug APK
         run: gradle --no-daemon assembleDebug
 
