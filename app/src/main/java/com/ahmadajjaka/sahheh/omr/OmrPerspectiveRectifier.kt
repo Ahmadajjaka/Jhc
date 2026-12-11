@@ -78,7 +78,14 @@ object OmrPerspectiveRectifier {
             if (area < 45) continue
             val component = Component(left, top, right, bottom, area)
             val aspect = component.width.toFloat() / component.height
-            if (component.width < 7 || component.height < 7 || aspect !in 0.65f..1.45f) continue
+            val relativeWidth = component.width.toFloat() / scanWidth
+            val relativeHeight = component.height.toFloat() / scanHeight
+            // The printed calibration squares are small relative to an A4 page.
+            // Reject large text blocks, page borders and unrelated dark regions.
+            if (component.width < 7 || component.height < 7 ||
+                aspect !in 0.65f..1.45f ||
+                relativeWidth !in 0.004f..0.08f ||
+                relativeHeight !in 0.004f..0.08f) continue
             val cx = component.centerX
             val cy = component.centerY
             val corner = when {
