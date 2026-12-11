@@ -21,7 +21,8 @@ android {
             storeFile = file("release-keystore.jks")
             storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
             keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            // PKCS12 keystores use the store password for the private key as well.
+            keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
         }
     }
 
