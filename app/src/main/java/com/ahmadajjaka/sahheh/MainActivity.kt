@@ -186,7 +186,7 @@ private fun SahhehApp() {
                         "scan" -> OmrScannerScreen(database, generator)
                         "reports" -> ReportsScreen(database)
                         "backup" -> BackupScreen(database)
-                        "tools" -> ToolsScreen()
+                        "tools" -> ToolsScreen(database)
                         else -> {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Emerald),
