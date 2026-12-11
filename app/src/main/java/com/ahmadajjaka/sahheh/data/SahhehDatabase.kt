@@ -14,6 +14,15 @@ data class StudentRecord(
     val notes: String
 )
 
+data class ReportSummary(
+    val studentsCount: Int,
+    val examsCount: Int,
+    val gradedCount: Int,
+    val averagePercent: Double,
+    val highestPercent: Double,
+    val reviewCount: Int
+)
+
 data class ExamRecord(
     val id: Long,
     val title: String,
@@ -151,6 +160,49 @@ class SahhehDatabase(context: Context) :
             put("correct_answer", correctAnswer.trim().uppercase()); put("mark", mark)
         }
         writableDatabase.insertWithOnConflict("answer_keys", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun reportSummary(): ReportSummary {
+        val db = readableDatabase
+        val students = db.rawQuery("SELECT COUNT(*) FROM students", null).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else 0
+        }
+        val exams = db.rawQuery("SELECT COUNT(*) FROM exams", null).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else 0
+        }
+        val aggregate = db.rawQuery(
+            """SELECT COUNT(*),
+                COALESCE(AVG(CASE WHEN possible_marks > 0 THEN earned_marks * 100.0 / possible_marks END), 0),
+                COALESCE(MAX(CASE WHEN possible_marks > 0 THEN earned_marks * 100.0 / possible_marks END), 0),
+                COALESCE(SUM(review_required), 0)
+               FROM grading_results""".trimIndent(), null
+        ).use { c ->
+            if (c.moveToFirst()) listOf(c.getInt(0), c.getDouble(1), c.getDouble(2), c.getInt(3))
+            else listOf(0, 0.0, 0.0, 0)
+        }
+        return ReportSummary(students, exams, aggregate[0] as Int,
+            aggregate[1] as Double, aggregate[2] as Double, aggregate[3] as Int)
+    }
+
+    fun saveGradingResult(
+        examId: Long,
+        studentId: Long?,
+        answersJson: String,
+        earnedMarks: Double,
+        possibleMarks: Double,
+        reviewRequired: Int
+    ): Long {
+        require(earnedMarks >= 0 && possibleMarks > 0 && earnedMarks <= possibleMarks)
+        val values = ContentValues().apply {
+            put("exam_id", examId)
+            if (studentId == null) putNull("student_id") else put("student_id", studentId)
+            put("answers_json", answersJson)
+            put("earned_marks", earnedMarks)
+            put("possible_marks", possibleMarks)
+            put("review_required", reviewRequired)
+            put("created_at", System.currentTimeMillis())
+        }
+        return writableDatabase.insertOrThrow("grading_results", null, values)
     }
 
     fun answerKeys(examId: Long): List<Pair<Int, Pair<String, Double>>> {
