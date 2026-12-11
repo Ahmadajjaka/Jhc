@@ -1,6 +1,7 @@
 package com.ahmadajjaka.sahheh.ai
 
 import android.content.Context
+import android.os.StatFs
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -28,6 +29,10 @@ class LocalAiModelManager(context: Context) {
     fun install(onProgress: (Long, Long) -> Unit = { _, _ -> }) {
         if (isInstalled()) return
         check(directory.mkdirs() || directory.isDirectory) { "تعذر إنشاء مجلد النموذج المحلي" }
+        val availableBytes = StatFs(directory.parentFile?.absolutePath ?: directory.absolutePath).availableBytes
+        check(availableBytes >= 750L * 1024L * 1024L) {
+            "يلزم توفير 750 MB على الأقل من مساحة التخزين لتنزيل النموذج."
+        }
         val connection = (URL(SahhehAiModel.DOWNLOAD_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
             readTimeout = 120_000
