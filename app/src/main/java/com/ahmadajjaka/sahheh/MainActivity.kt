@@ -295,6 +295,37 @@ private fun SahhehApp() {
                 }
             }
         }
+        editingTemplate?.let { original ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { editingTemplate = null },
+                title = { Text("تخصيص نسخة من القالب") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(customTitle, { customTitle = it }, label = { Text("عنوان النموذج") }, singleLine = true)
+                        OutlinedTextField(customGrade, { customGrade = it }, label = { Text("الصف") }, singleLine = true)
+                        OutlinedTextField(customSubject, { customSubject = it }, label = { Text("المادة") }, singleLine = true)
+                        OutlinedTextField(customDescription, { customDescription = it }, label = { Text("وصف النموذج") }, minLines = 2)
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        if (customTitle.isNotBlank() && customGrade.isNotBlank() && customSubject.isNotBlank()) {
+                            val customized = original.copy(
+                                id = original.id + "-CUSTOM-" + System.currentTimeMillis(),
+                                title = customTitle.trim(), grade = customGrade.trim(),
+                                subject = customSubject.trim(), description = customDescription.trim(),
+                                version = original.version + 1
+                            )
+                            val file = generator.generate(customized)
+                            selectedForExport = file
+                            editingTemplate = null
+                            pdfExporter.launch(file.name)
+                        }
+                    }) { Text("إنشاء PDF مخصص") }
+                },
+                dismissButton = { TextButton(onClick = { editingTemplate = null }) { Text("إلغاء") } }
+            )
+        }
     }
 }
 
@@ -309,7 +340,8 @@ private fun CompositionLocalProviderRtl(content: @androidx.compose.runtime.Compo
 private fun TemplateCard(
     template: TemplateDefinition,
     onPdf: () -> Unit,
-    onJson: () -> Unit
+    onJson: () -> Unit,
+    onEdit: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -332,6 +364,7 @@ private fun TemplateCard(
             }
             Text(template.description, fontSize = 11.sp, color = Color(0xFF65736D), modifier = Modifier.padding(top = 10.dp, bottom = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onEdit) { Text("تخصيص") }
                 Button(onClick = onPdf, enabled = true, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text("حفظ PDF", modifier = Modifier.padding(start = 5.dp), fontSize = 12.sp)
