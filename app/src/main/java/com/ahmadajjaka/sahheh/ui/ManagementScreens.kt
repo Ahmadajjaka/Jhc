@@ -396,7 +396,7 @@ fun ToolsScreen(database: SahhehDatabase) {
                             aiDownloading = true
                             aiDownloadedBytes = 0L
                             aiTotalBytes = -1L
-                            aiStatus = "جارٍ تنزيل النموذج (حوالي 614 MB). يمكنك مغادرة الشاشة؛ لا تغلق التطبيق أثناء التنزيل."
+                            aiStatus = "جارٍ تنزيل النموذج (حوالي 614 MB). أبقِ شاشة الأدوات مفتوحة حتى يكتمل التنزيل؛ يمكنك إعادة المحاولة لاحقاً وسيُستأنف التنزيل إذا دعم الخادم ذلك."
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
                                     runCatching {
