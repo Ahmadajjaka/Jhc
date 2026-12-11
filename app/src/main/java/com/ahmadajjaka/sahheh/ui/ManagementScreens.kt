@@ -2,6 +2,7 @@ package com.ahmadajjaka.sahheh.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
@@ -43,6 +44,30 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private val Green = Color(0xFF145B46)
+
+/**
+ * Decodes camera and gallery images in two passes so oversized photos do not
+ * allocate a full-resolution bitmap and exhaust the app's memory.
+ */
+private fun decodeSampledBitmap(context: Context, uri: Uri): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, bounds)
+    } ?: return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > 3600 || bounds.outHeight / sampleSize > 4800) {
+        sampleSize *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
+    }
+}
 
 @Composable
 fun StudentsScreen(database: SahhehDatabase) {
@@ -326,15 +351,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
     val cameraCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = cameraUri
         if (success && uri != null) {
-            val decoded = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                    val sample = if (bounds.outWidth > 3200 || bounds.outHeight > 4500) 2 else 1
-                    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                    BitmapFactory.decodeStream(input, null, options)
-                }
-            }.getOrNull()
+            val decoded = runCatching { decodeSampledBitmap(context, uri) }.getOrNull()
             bitmap = decoded
             scan = null
             summary = null
@@ -346,9 +363,7 @@ fun OmrScannerScreen(database: SahhehDatabase, generator: PdfTemplateGenerator) 
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            val decoded = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-            }.getOrNull()
+            val decoded = runCatching { decodeSampledBitmap(context, uri) }.getOrNull()
             bitmap = decoded
             scan = null
             summary = null
