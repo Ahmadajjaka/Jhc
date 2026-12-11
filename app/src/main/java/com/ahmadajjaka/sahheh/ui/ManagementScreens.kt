@@ -28,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -206,6 +207,15 @@ fun ToolsScreen(database: SahhehDatabase) {
     var ocrText by remember { mutableStateOf("") }
     var ocrBusy by remember { mutableStateOf(false) }
     var selectedOcrLanguage by remember { mutableStateOf(OcrLanguage.ARABIC) }
+    var arabicOcrInstalled by remember { mutableStateOf(false) }
+    var englishOcrInstalled by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val installed = withContext(Dispatchers.IO) {
+            ocrManager.isInstalled(OcrLanguage.ARABIC) to ocrManager.isInstalled(OcrLanguage.ENGLISH)
+        }
+        arabicOcrInstalled = installed.first
+        englishOcrInstalled = installed.second
+    }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             ocrBusy = true
@@ -213,9 +223,8 @@ fun ToolsScreen(database: SahhehDatabase) {
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val bitmap = context.contentResolver.openInputStream(uri)?.use {
-                            BitmapFactory.decodeStream(it)
-                        } ?: error("تعذر قراءة الصورة")
+                        val bitmap = decodeSampledBitmap(context, uri)
+                            ?: error("تعذر قراءة الصورة")
                         try {
                             ocrManager.recognize(bitmap, setOf(selectedOcrLanguage))
                         } finally {
@@ -274,7 +283,7 @@ fun ToolsScreen(database: SahhehDatabase) {
                                 }
                                 ocrBusy = false
                                 ocrStatus = result.fold(
-                                    onSuccess = { "نموذج العربية مثبت ومتحقق منه." },
+                                    onSuccess = { arabicOcrInstalled = true; "نموذج العربية مثبت ومتحقق منه." },
                                     onFailure = { "فشل تثبيت العربية: ${it.message}" }
                                 )
                             }
@@ -293,7 +302,7 @@ fun ToolsScreen(database: SahhehDatabase) {
                                 }
                                 ocrBusy = false
                                 ocrStatus = result.fold(
-                                    onSuccess = { "نموذج الإنجليزية مثبت ومتحقق منه." },
+                                    onSuccess = { englishOcrInstalled = true; "نموذج الإنجليزية مثبت ومتحقق منه." },
                                     onFailure = { "فشل تثبيت الإنجليزية: ${it.message}" }
                                 )
                             }
@@ -302,7 +311,7 @@ fun ToolsScreen(database: SahhehDatabase) {
                     ) { Text("تثبيت الإنجليزية") }
                 }
                 Button(
-                    enabled = !ocrBusy && ocrManager.isInstalled(selectedOcrLanguage),
+                    enabled = !ocrBusy && if (selectedOcrLanguage == OcrLanguage.ARABIC) arabicOcrInstalled else englishOcrInstalled,
                     onClick = { imagePicker.launch("image/*") },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("اختيار صورة وقراءة النص") }
