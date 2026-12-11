@@ -58,6 +58,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import com.ahmadajjaka.sahheh.data.PdfTemplateGenerator
 import com.ahmadajjaka.sahheh.data.TemplateCatalog
 import com.ahmadajjaka.sahheh.data.TemplateDefinition
+import com.ahmadajjaka.sahheh.data.SahhehDatabase
+import com.ahmadajjaka.sahheh.ui.StudentsScreen
+import com.ahmadajjaka.sahheh.ui.ExamsScreen
+import com.ahmadajjaka.sahheh.ui.ToolsScreen
+import androidx.compose.material3.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -78,6 +83,8 @@ class MainActivity : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun SahhehApp() {
     val context = LocalContext.current
+    val database = remember { SahhehDatabase(context) }
+    var selectedTab by remember { mutableStateOf("library") }
     val generator = remember { PdfTemplateGenerator(context) }
     var ready by remember { mutableStateOf(false) }
     var generatedCount by remember { mutableStateOf(0) }
@@ -153,11 +160,28 @@ private fun SahhehApp() {
                             }
                         }
                     )
+                },
+                bottomBar = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 4.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        listOf("library" to "المكتبة", "students" to "الطلاب", "exams" to "الامتحانات", "tools" to "الأدوات").forEach { (tab, label) ->
+                            TextButton(onClick = { selectedTab = tab }) {
+                                Text(label, color = if (selectedTab == tab) Emerald else Color.Gray, fontSize = 11.sp)
+                            }
+                        }
+                    }
                 }
             ) { padding ->
                 Column(
                     modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
                 ) {
+                    when (selectedTab) {
+                        "students" -> StudentsScreen(database)
+                        "exams" -> ExamsScreen(database)
+                        "tools" -> ToolsScreen()
+                        else -> {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Emerald),
                         shape = RoundedCornerShape(22.dp),
@@ -246,6 +270,8 @@ private fun SahhehApp() {
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                     )
+                        }
+                    }
                 }
             }
         }
