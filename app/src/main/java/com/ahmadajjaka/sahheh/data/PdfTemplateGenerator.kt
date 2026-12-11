@@ -29,7 +29,9 @@ class PdfTemplateGenerator(private val context: Context) {
 
     fun generate(template: TemplateDefinition): File {
         val target = fileFor(template)
-        if (target.exists() && target.length() > 500L) {
+        // Custom templates may have been restored from a backup with the same ID
+        // but updated metadata; regenerate them so the PDF always matches SQLite.
+        if (target.exists() && target.length() > 500L && !template.id.contains("-CUSTOM-")) {
             if (template.isOmr && !layoutFileFor(template).exists()) writeOmrJson(template)
             return target
         }
