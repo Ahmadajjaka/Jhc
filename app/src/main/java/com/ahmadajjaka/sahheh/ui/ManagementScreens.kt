@@ -287,7 +287,7 @@ fun ToolsScreen(database: SahhehDatabase) {
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("التعرّف الضوئي على النصوص OCR", color = Green)
-                Text("العربية والإنجليزية — النماذج الرسمية من tessdata_fast، مع استئناف التنزيل والتحقق من بصمة Git قبل التثبيت.")
+                Text("العربية والإنجليزية للنصوص المطبوعة — النماذج الرسمية من tessdata_fast، مع استئناف التنزيل والتحقق من البصمة. الخط اليدوي يحتاج مراجعة بشرية ولا نعد بدقة غير مختبرة.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = !ocrBusy,
