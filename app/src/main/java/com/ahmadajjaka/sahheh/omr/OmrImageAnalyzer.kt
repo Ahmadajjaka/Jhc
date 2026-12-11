@@ -25,6 +25,18 @@ object OmrImageAnalyzer {
         val pageWidth = layout.getDouble("pageWidthPt").toFloat()
         val pageHeight = layout.getDouble("pageHeightPt").toFloat()
         require(pageWidth > 0 && pageHeight > 0)
+        require(layout.optString("templateId").startsWith("OMR-")) {
+            "ملف التخطيط ليس قالب OMR معتمداً من مكتبة صحّح."
+        }
+        require(layout.optInt("version", 0) > 0) { "إصدار ملف تخطيط OMR غير صالح." }
+        val labels = layout.optJSONArray("optionLabels")
+            ?: throw IllegalArgumentException("ملف التخطيط لا يحتوي خيارات الإجابة.")
+        require(labels.length() in 4..5) { "عدد خيارات الإجابة في ملف التخطيط غير مدعوم." }
+        val uniqueLabels = (0 until labels.length()).map { labels.getString(it) }
+        require(uniqueLabels.distinct().size == uniqueLabels.size &&
+            uniqueLabels.all { it.matches(Regex("[A-E]")) }) {
+            "تسميات خيارات الإجابة في ملف التخطيط غير صالحة."
+        }
         val expectedRatio = pageWidth / pageHeight
         val actualRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
         require(kotlin.math.abs(actualRatio - expectedRatio) <= 0.045f) {
@@ -35,20 +47,36 @@ object OmrImageAnalyzer {
         val sx = bitmap.width / pageWidth
         val sy = bitmap.height / pageHeight
         val questions = layout.getJSONArray("questions")
+        require(questions.length() == layout.optInt("questionCount", -1)) {
+            "عدد الأسئلة لا يطابق بيانات ملف التخطيط."
+        }
+        val questionNumbers = (0 until questions.length()).map {
+            questions.getJSONObject(it).getInt("question")
+        }
+        require(questionNumbers.distinct().size == questionNumbers.size &&
+            questionNumbers.all { it > 0 }) {
+            "أرقام الأسئلة في ملف التخطيط مكررة أو غير صالحة."
+        }
         val results = ArrayList<DetectedAnswer>(questions.length())
 
         for (i in 0 until questions.length()) {
             val question = questions.getJSONObject(i)
             val number = question.getInt("question")
             val options = question.getJSONObject("options")
-            val labels = layout.getJSONArray("optionLabels")
             val scores = mutableListOf<Pair<String, Double>>()
             for (j in 0 until labels.length()) {
                 val label = labels.getString(j)
+                require(options.has(label)) { "بيانات الخيار $label مفقودة في السؤال " + questionNumbers[i] + "." }
                 val point = options.getJSONObject(label)
-                val cx = point.getDouble("x").toFloat() * sx
-                val cy = point.getDouble("y").toFloat() * sy
-                val radius = point.getDouble("radius").toFloat() * min(sx, sy)
+                val x = point.getDouble("x").toFloat()
+                val y = point.getDouble("y").toFloat()
+                val pointRadius = point.getDouble("radius").toFloat()
+                require(x in 0f..pageWidth && y in 0f..pageHeight && pointRadius in 1f..20f) {
+                    "إحداثيات الخيار " + label + " في السؤال " + questionNumbers[i] + " خارج حدود الصفحة."
+                }
+                val cx = x * sx
+                val cy = y * sy
+                val radius = pointRadius * min(sx, sy)
                 scores += label to darkPixelRatio(bitmap, cx, cy, radius * 0.62f)
             }
             val ranked = scores.sortedByDescending { it.second }
