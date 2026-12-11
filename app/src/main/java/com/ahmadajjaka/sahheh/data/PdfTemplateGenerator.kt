@@ -36,10 +36,14 @@ class PdfTemplateGenerator(private val context: Context) {
 
         val document = PdfDocument()
         try {
-            val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
-            val page = document.startPage(info)
-            if (template.isOmr) drawOmr(page.canvas, template) else drawGeneral(page.canvas, template)
-            document.finishPage(page)
+            val pageCount = if (template.id == "GEN-BOOKLET-001") 4 else 1
+            repeat(pageCount) { index ->
+                val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
+                val page = document.startPage(info)
+                if (template.isOmr) drawOmr(page.canvas, template)
+                else drawGeneral(page.canvas, template, index + 1, pageCount)
+                document.finishPage(page)
+            }
             FileOutputStream(target).use { document.writeTo(it) }
         } finally {
             document.close()
@@ -77,7 +81,7 @@ class PdfTemplateGenerator(private val context: Context) {
         canvas.drawText("العلامة: ........ / ........", 360f, y + 56f, p)
     }
 
-    private fun drawGeneral(canvas: Canvas, t: TemplateDefinition) {
+    private fun drawGeneral(canvas: Canvas, t: TemplateDefinition, pageNumber: Int, pageCount: Int) {
         drawHeader(canvas, t.title, t.description)
         drawStudentFields(canvas)
         val p = basePaint(11f, ink, true)
@@ -121,7 +125,7 @@ class PdfTemplateGenerator(private val context: Context) {
             }
             else -> {
                 canvas.drawText("الأسئلة ومساحات الإجابة", 45f, 250f, p)
-                val count = if (t.id == "GEN-BOOKLET-001") 8 else 6
+                val count = 6
                 repeat(count) { i ->
                     val y = 280f + i * 82f
                     canvas.drawText("${i + 1}. ........................................................................", 45f, y, body)
@@ -130,7 +134,7 @@ class PdfTemplateGenerator(private val context: Context) {
                 }
             }
         }
-        canvas.drawText("Template ID: ${t.id}   |   Version: ${t.version}   |   A4", 42f, 815f, basePaint(8f, muted))
+        canvas.drawText("Template ID: ${t.id}   |   Version: ${t.version}   |   Page $pageNumber/$pageCount", 42f, 815f, basePaint(8f, muted))
     }
 
     private fun drawOmr(canvas: Canvas, t: TemplateDefinition) {
@@ -153,8 +157,13 @@ class PdfTemplateGenerator(private val context: Context) {
         }
         val text = basePaint(7.5f, ink)
         val header = basePaint(8f, accent, true)
-        val startY = 250f
-        val rowGap = if (t.questionCount <= 40) 25f else if (t.questionCount <= 80) 17f else 10.2f
+        val startY = 235f
+        val rowGap = when {
+            t.questionCount <= 40 -> 25f
+            t.questionCount <= 60 -> 17f
+            t.questionCount <= 80 -> 13.5f
+            else -> 9.2f
+        }
         val rowsPerColumn = (t.questionCount + 1) / 2
         val colStarts = listOf(52f, 310f)
         val radius = if (t.questionCount >= 100) 3.3f else 4.5f
