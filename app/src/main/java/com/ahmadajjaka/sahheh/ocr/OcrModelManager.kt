@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.File
 import java.io.FileOutputStream
-import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -96,7 +95,7 @@ class OcrModelManager(context: Context) {
         return try {
             api.setImage(bitmap)
             OcrTextResult(
-                text = api.utF8Text.orEmpty().trim(),
+                text = api.getUTF8Text().orEmpty().trim(),
                 confidencePercent = api.meanConfidence().coerceIn(0, 100)
             )
         } finally {
