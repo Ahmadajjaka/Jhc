@@ -63,6 +63,7 @@ import com.ahmadajjaka.sahheh.ui.StudentsScreen
 import com.ahmadajjaka.sahheh.ui.ExamsScreen
 import com.ahmadajjaka.sahheh.ui.ToolsScreen
 import com.ahmadajjaka.sahheh.ui.ReportsScreen
+import com.ahmadajjaka.sahheh.ui.OmrScannerScreen
 import androidx.compose.material3.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -167,7 +168,7 @@ private fun SahhehApp() {
                         modifier = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 4.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        listOf("library" to "المكتبة", "students" to "الطلاب", "exams" to "الامتحانات", "reports" to "التقارير", "tools" to "الأدوات").forEach { (tab, label) ->
+                        listOf("library" to "المكتبة", "students" to "الطلاب", "exams" to "الامتحانات", "scan" to "التصحيح", "reports" to "التقارير", "tools" to "الأدوات").forEach { (tab, label) ->
                             TextButton(onClick = { selectedTab = tab }) {
                                 Text(label, color = if (selectedTab == tab) Emerald else Color.Gray, fontSize = 11.sp)
                             }
@@ -181,6 +182,7 @@ private fun SahhehApp() {
                     when (selectedTab) {
                         "students" -> StudentsScreen(database)
                         "exams" -> ExamsScreen(database)
+                        "scan" -> OmrScannerScreen(database, generator)
                         "reports" -> ReportsScreen(database)
                         "tools" -> ToolsScreen()
                         else -> {
