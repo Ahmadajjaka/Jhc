@@ -6,10 +6,16 @@ import org.junit.Test
 
 class TemplateCatalogTest {
     @Test
-    fun catalogContainsTenGeneralTemplatesAndTwelveOmrLayouts() {
-        assertEquals(10, TemplateCatalog.all.count { !it.isOmr })
+    fun catalogContainsOneHundredCurriculumTemplatesAndTwelveOmrLayouts() {
+        assertEquals(110, TemplateCatalog.all.count { !it.isOmr })
+        assertEquals(100, TemplateCatalog.all.count { it.kind == "نموذج حسب المنهاج" })
+        assertEquals(30, TemplateCatalog.all.count { it.stage == "ابتدائي" })
+        assertEquals(30, TemplateCatalog.all.count { it.stage == "إعدادي" })
+        assertEquals(40, TemplateCatalog.all.count { it.stage == "ثانوي" })
         assertEquals(12, TemplateCatalog.all.count { it.isOmr })
-        assertEquals(22, TemplateCatalog.all.size)
+        assertEquals(122, TemplateCatalog.all.size)
+        assertTrue(TemplateCatalog.all.filter { it.kind == "نموذج حسب المنهاج" }
+            .all { it.sourceLabel.contains("ليس نموذجاً وزارياً") })
     }
 
     @Test
