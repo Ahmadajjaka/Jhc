@@ -4,6 +4,8 @@
     <application
         android:allowBackup="false"
         android:label="صَحّح | SAHHEH"
+        android:icon="@mipmap/ic_sahheh"
+        android:roundIcon="@mipmap/ic_sahheh"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
